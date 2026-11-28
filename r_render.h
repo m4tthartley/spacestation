@@ -87,9 +87,14 @@ typedef enum {
 	R_PRIMITIVE_POINT,
 } r_primitive_type_t;
 typedef struct {
-	r_primitive_type_t type;
-	
+	r_primitive_type_t type;	
 } r_primitive_t;
+
+typedef struct {
+	vec3_t pos;
+	color_t color;
+	float power;
+} r_light_t;
 
 
 extern inline vertex_t MVertexToVertex(mvertex_t v)

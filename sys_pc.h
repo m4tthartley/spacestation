@@ -15,6 +15,9 @@
 #define LEVEL_GRID_SIZE 64
 typedef struct {
 	bool_t level[LEVEL_GRID_SIZE*LEVEL_GRID_SIZE];
+
+	vec3_t playerPos;
+	vec3_t playerRotation;
 } game_t;
 
 typedef struct {

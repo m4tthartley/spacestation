@@ -104,8 +104,10 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 					((uint32_t)((float)ty*8)<<8);
 			}
 
-			framebuffer[y*res.w + x] = MixColor32(MixColor32(color, vertexColor), texel);
-			depthbuffer[y*res.w + x] = w;
+			if (y > -1 && y < res.h && x > -1 && x < res.w) { // TODO: This check really needs to not be here
+				framebuffer[y*res.w + x] = MixColor32(MixColor32(color, vertexColor), texel);
+				depthbuffer[y*res.w + x] = w;
+			}
 		}
 	}
 }

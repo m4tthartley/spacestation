@@ -96,6 +96,42 @@ vec3_t R_RotateVector3(vec3_t v, vec3_t rotation)
 	return v;
 }
 
+vec3_t R_RotateVec3X(vec3_t v, float r)
+{
+	float xCos = cosf(r);
+	float xSin = sinf(r);
+	v = (vec3_t){
+		v.x,
+		xCos*v.y + xSin*v.z,
+		xCos*v.z - xSin*v.y,
+	};
+	return v;
+}
+
+vec3_t R_RotateVec3Y(vec3_t v, float r)
+{
+	float yCos = cosf(r);
+	float ySin = sinf(r);
+	v = (vec3_t){
+		yCos*v.x + ySin*v.z,
+		v.y,
+		yCos*v.z - ySin*v.x,
+	};
+	return v;
+}
+
+vec3_t R_RotateVec3Z(vec3_t v, float r)
+{
+	float zCos = cosf(r);
+	float zSin = sinf(r);
+	v = (vec3_t){
+		zCos*v.x + zSin*v.y,
+		zCos*v.y - zSin*v.x,
+		v.z,
+	};
+	return v;
+}
+
 void R_SetTranslation(vec3_t translation)
 {
 	__rTranslation = translation;
@@ -635,12 +671,18 @@ void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 	in2.pos = add3(in2.pos, cameraTranslation);
 
 	vec3_t cameraRotation = neg3(__rCamera.rotation);
-	in0.pos = R_RotateVector3(in0.pos, cameraRotation);
-	in1.pos = R_RotateVector3(in1.pos, cameraRotation);
-	in2.pos = R_RotateVector3(in2.pos, cameraRotation);
-	in0.normal = R_RotateVector3(in0.normal, cameraRotation);
-	in1.normal = R_RotateVector3(in1.normal, cameraRotation);
-	in2.normal = R_RotateVector3(in2.normal, cameraRotation);
+	in0.pos = R_RotateVec3Z(in0.pos, cameraRotation.z);
+	in0.pos = R_RotateVec3X(in0.pos, cameraRotation.x);
+	in1.pos = R_RotateVec3Z(in1.pos, cameraRotation.z);
+	in1.pos = R_RotateVec3X(in1.pos, cameraRotation.x);
+	in2.pos = R_RotateVec3Z(in2.pos, cameraRotation.z);
+	in2.pos = R_RotateVec3X(in2.pos, cameraRotation.x);
+	in0.normal = R_RotateVec3Z(in0.normal, cameraRotation.z);
+	in0.normal = R_RotateVec3X(in0.normal, cameraRotation.x);
+	in1.normal = R_RotateVec3Z(in1.normal, cameraRotation.z);
+	in1.normal = R_RotateVec3X(in1.normal, cameraRotation.x);
+	in2.normal = R_RotateVec3Z(in2.normal, cameraRotation.z);
+	in2.normal = R_RotateVec3X(in2.normal, cameraRotation.x);
 	
 	// Lighting
 	// Gouraud shading
@@ -793,6 +835,7 @@ void R_DrawLineModel(model_t model, color_t color)
 
 texture_t testTexture;
 model_t wallModel;
+model_t cornerModel;
 model_t floorModel;
 
 void R_Init()
@@ -968,6 +1011,7 @@ void Render3DModelTestScene()
 		vec3_t p3 = vec3(0, 0.5f, 2.3f);
 		vec3_t p4 = vec3(0, 0.0f, 2.6f);
 
+		// Wall
 		mvertex_t vertices[] = {
 			{vec3(-0.5f, p0.y, p0.z), .texcoord=vec2(0, 0), .color=vec3f(1)},
 			{vec3(+0.5f, p0.y, p0.z), .texcoord=vec2(1, 0), .color=vec3f(1)},
@@ -991,13 +1035,38 @@ void Render3DModelTestScene()
 		};
 		wallModel = GenerateModelFromQuads(vertices, array_size(vertices)/4, "assets/metal2.bmp");
 
+		// Corner
+		mvertex_t cornerVertices[] = {
+			{vec3(-0.0f, p0.y, p0.z), .texcoord=vec2(0.5f, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p0.y, p0.z), .texcoord=vec2(0.5f, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p1.y, p1.z), .texcoord=vec2(1, 1), .color=vec3f(1)},
+			{vec3(-0.5f, p0.y, p1.z), .texcoord=vec2(0, 1), .color=vec3f(1)},
+
+			{vec3(-p1.y, 0.0f, p1.z), .texcoord=vec2(0, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p1.y, p1.z), .texcoord=vec2(1, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p2.y, p2.z), .texcoord=vec2(1, 1), .color=vec3f(1)},
+			{vec3(-p2.y, 0.0f, p2.z), .texcoord=vec2(0, 1), .color=vec3f(1)},
+
+			{vec3(-p2.y, 0.0f, p2.z), .texcoord=vec2(0, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p2.y, p2.z), .texcoord=vec2(1, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p3.y, p3.z), .texcoord=vec2(1, 1), .color=vec3f(1)},
+			{vec3(-p3.y, 0.0f, p3.z), .texcoord=vec2(0, 1), .color=vec3f(1)},
+
+			{vec3(-p3.y, 0.0f, p3.z), .texcoord=vec2(0, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p3.y, p3.z), .texcoord=vec2(1, 0), .color=vec3f(1)},
+			{vec3(+0.0f, p4.y, p4.z), .texcoord=vec2(0.5f, 1), .color=vec3f(1)},
+			{vec3(-0.0f, p4.y, p4.z), .texcoord=vec2(0.5f, 1), .color=vec3f(1)},
+		};
+		cornerModel = GenerateModelFromQuads(cornerVertices, array_size(vertices)/4, "assets/metal4.bmp");
+
+		// Floor
 		mvertex_t floorVertices[] = {
 			{vec3(-0.5f, -0.5f, 0.0f), .texcoord=vec2(0, 0), .color=vec3f(1)},
 			{vec3(+0.5f, -0.5f, 0.0f), .texcoord=vec2(1, 0), .color=vec3f(1)},
 			{vec3(+0.5f, +0.5f, 0.0f), .texcoord=vec2(1, 1), .color=vec3f(1)},
 			{vec3(-0.5f, +0.5f, 0.0f), .texcoord=vec2(0, 1), .color=vec3f(1)},
 		};
-		floorModel = GenerateModelFromQuads(floorVertices, array_size(floorVertices)/4, "assets/metal2.bmp");
+		floorModel = GenerateModelFromQuads(floorVertices, array_size(floorVertices)/4, "assets/metal3.bmp");
 	}
 
 	R_Texture(&testTexture);
@@ -1054,7 +1123,8 @@ void RenderWorld()
 	state_t* state = GetState();
 	game_t* game = &state->game;
 
-	R_SetCamera(vec3(32, 2, 1.5f), vec3(0, 0, state->gameTime/2));
+	R_SetCamera(vec3(game->playerPos.x, game->playerPos.y, game->playerPos.z + 1.5f), vec3(game->playerRotation.x, game->playerRotation.y, game->playerRotation.z));
+	// print("%f, %f, %f \n", game->playerRotation.x, game->playerRotation.y, game->playerRotation.z);
 	// R_SetCamera(vec3(32, 2 + sinf(state->gameTime)*1, 1.5f), vec3(0.0f, 0.2f, 0));
 
 	Render3DModelTestScene();
@@ -1067,13 +1137,18 @@ void RenderWorld()
 	R_SetRotation(vec3(0, 0, 0));
 	R_SetScale(vec3f(1));
 
+	color_t worldTint = 0xFF8888; //0xFF8888
 	for (int wy=0; wy<LEVEL_GRID_SIZE; ++wy) {
 		for (int wx=0; wx<LEVEL_GRID_SIZE; ++wx) {
 			bool_t tile = game->level[wy*LEVEL_GRID_SIZE + wx];
 			if (tile) {
 				R_SetRotation(vec3(0, 0, 0));
 				R_SetTranslation(vec3(wx, wy, 0));
-				R_DrawModel(floorModel, 0xFF8888);
+				R_DrawModel(floorModel, worldTint);
+
+				R_SetRotation(vec3(PI, 0, 0));
+				R_SetTranslation(vec3(wx, wy, 2.6f));
+				R_DrawModel(floorModel, worldTint);
 
 				bool_t left = game->level[wy*LEVEL_GRID_SIZE + (wx-1)];
 				bool_t right = game->level[wy*LEVEL_GRID_SIZE + (wx+1)];
@@ -1082,22 +1157,46 @@ void RenderWorld()
 				if (!left) {
 					R_SetTranslation(vec3(wx - 0.5f, wy, 0));
 					R_SetRotation(vec3(0, 0, -PI/2));
-					R_DrawModel(wallModel, 0xFF8888);
+					R_DrawModel(wallModel, worldTint);
+					if (!front) {
+						// Corner piece
+						R_SetTranslation(vec3(wx - 0.5f, wy + 0.5f, 0));
+						R_SetRotation(vec3(0, 0, 0));
+						R_DrawModel(cornerModel, worldTint);
+					}
+					if (!back) {
+						// Corner piece
+						R_SetTranslation(vec3(wx - 0.5f, wy - 0.5f, 0));
+						R_SetRotation(vec3(0, 0, -PIHALF));
+						R_DrawModel(cornerModel, worldTint);
+					}
 				}
 				if (!right) {
 					R_SetTranslation(vec3(wx + 0.5f, wy, 0));
 					R_SetRotation(vec3(0, 0, PI/2));
-					R_DrawModel(wallModel, 0xFF8888);
+					R_DrawModel(wallModel, worldTint);
+					if (!front) {
+						// Corner piece
+						R_SetTranslation(vec3(wx + 0.5f, wy + 0.5f, 0));
+						R_SetRotation(vec3(0, 0, PIHALF));
+						R_DrawModel(cornerModel, worldTint);
+					}
+					if (!back) {
+						// Corner piece
+						R_SetTranslation(vec3(wx + 0.5f, wy - 0.5f, 0));
+						R_SetRotation(vec3(0, 0, PI));
+						R_DrawModel(cornerModel, worldTint);
+					}
 				}
 				if (!back) {
 					R_SetTranslation(vec3(wx, wy - 0.5f, 0));
 					R_SetRotation(vec3(0, 0, PI));
-					R_DrawModel(wallModel, 0xFF8888);
+					R_DrawModel(wallModel, worldTint);
 				}
 				if (!front) {
 					R_SetTranslation(vec3(wx, wy + 0.5f, 0));
 					R_SetRotation(vec3(0, 0, 0));
-					R_DrawModel(wallModel, 0xFF8888);
+					R_DrawModel(wallModel, worldTint);
 				}
 			}
 		}

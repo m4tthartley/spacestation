@@ -14,7 +14,7 @@ mkdir ./build -p
 
 if [ -z $running ]; then
 	echo "Building executable..."
-	clang sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game
+	clang sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game
 else
 	echo "Game is currently running"
 fi

@@ -254,10 +254,17 @@ void Init(state_t* state)
 	state->testboxModel = LoadGltfModel("assets/testbox.glb");
 	state->corridorDefaultModel = LoadGltfModel("assets/corridor_default.glb");
 
+	game_t* game = &state->game;
 	texture_t levelBitmap = R_LoadTexture("assets/level.bmp");
+	texture_t levelSpawnBitmap = R_LoadTexture("assets/level_spawn.bmp");
 	assert(levelBitmap.width == LEVEL_GRID_SIZE && levelBitmap.height == LEVEL_GRID_SIZE);
 	for (int i=0; i<(levelBitmap.width*levelBitmap.height); ++i) {
 		state->game.level[i] = (levelBitmap.texels[i] == 0xFF0000FF);
+	}
+	for (int y=0; y<LEVEL_GRID_SIZE; ++y) for (int x=0; x<LEVEL_GRID_SIZE; ++x) {
+		if (levelSpawnBitmap.texels[y*LEVEL_GRID_SIZE+x] == 0xFFFFFFFF) {
+			game->playerPos = vec3(x, y, 0);
+		}
 	}
 
 	state->window = vid_init_window("Linux Window", 320*4, 240*4, 0);
@@ -291,6 +298,52 @@ void Update(state_t* state)
 	state->deltaTime = clamp((state->sysTime - state->sysTimePrev) / 1000.0f, 0, 0.5f);
 	state->sysTimePrev = state->sysTime;
 	state->gameTime += state->deltaTime * 1.0f;
+
+	game_t* game = &state->game;
+	int xMove = 0;
+	int yMove = 0;
+	if (vid_key_down(&state->window, KEY_W)) {
+		yMove += 1;
+	}
+	if (vid_key_down(&state->window, KEY_S)) {
+		yMove -= 1;
+	}
+	if (vid_key_down(&state->window, KEY_A)) {
+		xMove -= 1;
+	}
+	if (vid_key_down(&state->window, KEY_D)) {
+		xMove += 1;
+	}
+	
+	if (xMove || yMove) {
+		float playerSpeed = 3.0f;
+		vec3_t playerVelocity = {xMove, yMove, 0};
+		playerVelocity = normalize3(playerVelocity);
+		playerVelocity = mul3(playerVelocity, vec3f(state->deltaTime * playerSpeed));
+		playerVelocity = R_RotateVec3Z(playerVelocity, game->playerRotation.z);
+		game->playerPos = add3(game->playerPos, playerVelocity);
+	}
+
+	if (state->window.mouse.left.pressed) {
+		vid_grab_pointer(&state->window);
+	}
+	if (vid_key_released(&state->window, KEY_ESC)) {
+		vid_release_pointer(&state->window);
+	}
+
+	if (state->window.pointerGrabbed) {
+		float lookSpeed = 0.15f;
+		state->game.playerRotation.x += state->window.mouse.delta.y * state->deltaTime * lookSpeed;
+		state->game.playerRotation.x = min(state->game.playerRotation.x, PIHALF-0.1f);
+		state->game.playerRotation.x = max(state->game.playerRotation.x, -(PIHALF-0.1f));
+		state->game.playerRotation.z += state->window.mouse.delta.x * state->deltaTime * lookSpeed;
+	}
+	// if (state->game.playerRotation.y > PIHALF) {
+	// 	state->game.playerRotation.y = PIHALF;
+	// }
+	// state->game.playerRotation.z += state->deltaTime;
+
+	// print("player %f, %f, %f \n", game->playerPos.x, game->playerPos.y, game->playerPos.z);
 
 	RenderWorld();
 	
