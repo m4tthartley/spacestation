@@ -3,18 +3,19 @@
 #include "r_render.h"
 
 
-extern uint32_t* framebuffer;
-extern float* depthbuffer;
-extern vec3_t __rTranslation;
-extern vec3_t __rRotation;
-extern vec3_t __rScale;
-extern texture_t* __rActiveTexture;
-extern projection_type_t __rProjectionType;
-extern perspective_factors_t __rPerspectiveFactors;
+// extern uint32_t* framebuffer;
+// extern float* depthbuffer;
+// extern vec3_t __rTranslation;
+// extern vec3_t __rRotation;
+// extern vec3_t __rScale;
+// extern texture_t* __rActiveTexture;
+// extern projection_type_t __rProjectionType;
+// extern perspective_factors_t __rPerspectiveFactors;
 
 
 void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 {
+	renderer_t* rdr = GetRenderer();
 	vidrect_t res = {0, 0, 320, 240};
 
 	// R_RasterizeLine(v0.pos, v1.pos, color);
@@ -74,7 +75,7 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 			vertex_t v = LerpTriVetices(vec2(x, y), v0, v1, v2);
 			float w = 1.0f / v.pos.w;
 
-			if (depthbuffer[y*res.w + x] < w) {
+			if (rdr->depthbuffer[y*res.w + x] < w) {
 				continue;
 			}
 
@@ -83,7 +84,7 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 
 			// color_t combinedColor = MixColor32(, color);
 			// color = Color32(v.color.r, v.color.g, v.color.b, 0);
-			color_t vertexColor = Color32(v.color.r, v.color.g, v.color.b, 0);
+			// color_t vertexColor = Color32(v.color.r, v.color.g, v.color.b, 0);
 
 			uint32_t texel = 0xFFFFFFFF;
 
@@ -91,11 +92,11 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 				int asd = 0;
 			}
 
-			if (__rActiveTexture) {
-				int tx = (float)__rActiveTexture->width * v.texcoord.x;
-				int ty = (float)__rActiveTexture->height * v.texcoord.y;
+			if (rdr->texture != 0) {
+				int tx = (float)rdr->texture->width * v.texcoord.x;
+				int ty = (float)rdr->texture->height * v.texcoord.y;
 				if (ty >= 0 && tx >= 0) {
-					texel = __rActiveTexture->texels[ty*__rActiveTexture->width+tx];
+					texel = rdr->texture->texels[ty*rdr->texture->width+tx];
 					// texel = Color32(v.texcoord.x, v.texcoord.y, 0, 0);
 				}
 
@@ -105,8 +106,13 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 			}
 
 			if (y > -1 && y < res.h && x > -1 && x < res.w) { // TODO: This check really needs to not be here
-				framebuffer[y*res.w + x] = MixColor32(MixColor32(color, vertexColor), texel);
-				depthbuffer[y*res.w + x] = w;
+				// MixColor32(MixColor32(color, vertexColor), texel)
+				vec4_t c = Color32ToFloat(color);
+				// vec4_t vc = Color32ToFloat(vertexColor);
+				vec4_t t = Color32ToFloat(texel);
+				vec4_t finalColor = min4(mul4(mul4(c, vec4f3(v.color, 1)), t), vec4f(1));
+				rdr->framebuffer[y*res.w + x] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
+				rdr->depthbuffer[y*res.w + x] = w;
 			}
 		}
 	}

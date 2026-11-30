@@ -6,6 +6,7 @@
 #ifndef R_RENDER_H
 #define R_RENDER_H
 
+#include <core/core.h>
 #include <core/math.h>
 
 
@@ -96,6 +97,20 @@ typedef struct {
 	float power;
 } r_light_t;
 
+typedef struct {
+	uint32_t* framebuffer;
+	float* depthbuffer;
+	vec3_t translation;
+	vec3_t rotation;
+	vec3_t scale;
+	texture_t* texture;
+	projection_type_t projectionType;
+	perspective_factors_t perspectiveFactors;
+	bool_t scanlineRasterization;
+	camera_t camera;
+	bool_t lightingEnabled;
+} renderer_t;
+
 
 extern inline vertex_t MVertexToVertex(mvertex_t v)
 {
@@ -110,6 +125,7 @@ extern inline vertex_t MVertexToVertex(mvertex_t v)
 }
 
 
+renderer_t* GetRenderer();
 color_t Color32(float r, float g, float b, float a);
 color_t Color32FromVec3(vec3_t v);
 vec4_t Color32ToFloat(color_t c);

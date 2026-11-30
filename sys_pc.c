@@ -11,6 +11,7 @@
 #include <core/gltf.h>
 #include <core/bmp.h>
 
+#include "sys_pc.h"
 #include "r_render_pc.c"
 
 
@@ -61,6 +62,13 @@ texture_t R_LoadTexture(char* path)
 	free_memory(&state->assetArena, file);
 
 	return result;
+}
+
+void R_FreeTexture(texture_t* texture)
+{
+	if (texture->texels) {
+		free_memory(&GetState()->assetArena, texture->texels);
+	}
 }
 
 mesh_t ConvertToMesh(gltf_model_t* gltf)
@@ -189,8 +197,10 @@ model_t GenerateModelFromQuads(mvertex_t* vertices, int quadCount, char* texture
 		oi += 6;
 	}
 
-	if (strsize(textureFile)) {
+	if (textureFile) {
 		mesh->texture = R_LoadTexture(textureFile);
+	} else {
+		mesh->texture = (texture_t){0};
 	}
 
 	model_t model = {
@@ -240,6 +250,152 @@ void LoadAssets()
 	}
 }
 
+tile_t* GetTile(int x, int y)
+{
+	return &GetState()->game.level[y*LEVEL_GRID_SIZE + x];
+}
+
+void LoadLevel()
+{
+	game_t* game = &GetState()->game;
+	texture_t levelBitmap = R_LoadTexture("assets/level.bmp");
+	texture_t levelSpawnBitmap = R_LoadTexture("assets/level_spawn.bmp");
+	texture_t levelLightsBitmap = R_LoadTexture("assets/level_lights.bmp");
+
+	assert(levelBitmap.width == LEVEL_GRID_SIZE && levelBitmap.height == LEVEL_GRID_SIZE);
+	// for (int i=0; i<(levelBitmap.width*levelBitmap.height); ++i) {
+	// 	if (levelBitmap.texels[i] == 0xFF0000FF) {
+	// 		game->level[i].type = TILE_FLOOR;
+	// 	}
+	// }
+
+	sys_zero_memory(game->level, sizeof(game->level));
+
+	for (int y=0; y<LEVEL_GRID_SIZE; ++y) for (int x=0; x<LEVEL_GRID_SIZE; ++x) {
+		int index = y*LEVEL_GRID_SIZE+x;
+
+		color_t floorColor = 0xFF0000FF;
+		if (levelBitmap.texels[index] == floorColor) {
+			game->level[index].type = TILE_FLOOR;
+
+			bool_t left = levelBitmap.texels[y*LEVEL_GRID_SIZE + (x-1)] == floorColor;
+			bool_t right = levelBitmap.texels[y*LEVEL_GRID_SIZE + (x+1)] == floorColor;
+			bool_t back = levelBitmap.texels[(y-1)*LEVEL_GRID_SIZE + x] == floorColor;
+			bool_t front = levelBitmap.texels[(y+1)*LEVEL_GRID_SIZE + x] == floorColor;
+
+			if (!left) {
+				tile_t* leftTile = &game->level[y*LEVEL_GRID_SIZE + (x-1)];
+				leftTile->flags |= TILE_WALL_LEFT;
+				leftTile->rotation = -PI/2;
+
+				// Corner pieces
+				if (!front) {
+					tile_t* tile = GetTile(x-1, y+1);
+					tile->type = TILE_WALL_CORNER;
+					tile->rotation = 0;
+				}
+				if (!back) {
+					tile_t* tile = GetTile(x-1, y-1);
+					tile->type = TILE_WALL_CORNER;
+					tile->rotation = -PI/2;
+				}
+			}
+			if (!right) {
+				tile_t* leftTile = &game->level[y*LEVEL_GRID_SIZE + (x+1)];
+				leftTile->flags |= TILE_WALL_RIGHT;
+				leftTile->rotation = PI/2;
+
+				// Corner pieces
+				if (!front) {
+					tile_t* tile = GetTile(x+1, y+1);
+					tile->type = TILE_WALL_CORNER;
+					tile->rotation = PI/2;
+				}
+				if (!back) {
+					tile_t* tile = GetTile(x+1, y-1);
+					tile->type = TILE_WALL_CORNER;
+					tile->rotation = PI;
+				}
+			}
+			if (!back) {
+				tile_t* leftTile = &game->level[(y-1)*LEVEL_GRID_SIZE + x];
+				leftTile->flags |= TILE_WALL_BACK;
+				leftTile->rotation = PI;
+			}
+			if (!front) {
+				tile_t* leftTile = &game->level[(y+1)*LEVEL_GRID_SIZE + x];
+				leftTile->flags |= TILE_WALL_FRONT;
+				leftTile->rotation = 0;
+			}
+		}
+
+		if (levelSpawnBitmap.texels[index] == 0xFFFFFFFF) {
+			if (game->playerPos.x == 0.0f && game->playerPos.y == 0.0f) {
+				game->playerPos = vec3(x, y, 0);
+			}
+		}
+
+		if (levelLightsBitmap.texels[index] == 0xFF00FF00) {
+			game->level[index].flags |= TILE_WALL_LIGHT;
+		}
+	}
+
+	R_FreeTexture(&levelBitmap);
+	R_FreeTexture(&levelSpawnBitmap);
+	R_FreeTexture(&levelLightsBitmap);
+
+	// bool_t left = game->level[wy*LEVEL_GRID_SIZE + (wx-1)].type == TILE_FLOOR;
+	// 			bool_t right = game->level[wy*LEVEL_GRID_SIZE + (wx+1)].type == TILE_FLOOR;
+	// 			bool_t back = game->level[(wy-1)*LEVEL_GRID_SIZE + wx].type == TILE_FLOOR;
+	// 			bool_t front = game->level[(wy+1)*LEVEL_GRID_SIZE + wx].type == TILE_FLOOR;
+	// 			if (!left) {
+	// 				R_SetTranslation(vec3(wx - 0.5f, wy, 0));
+	// 				R_SetRotation(vec3(0, 0, -PI/2));
+	// 				R_DrawModel(wallModel, worldTint);
+	// 				if (!front) {
+	// 					// Corner piece
+	// 					R_SetTranslation(vec3(wx - 0.5f, wy + 0.5f, 0));
+	// 					R_SetRotation(vec3(0, 0, 0));
+	// 					R_DrawModel(cornerModel, worldTint);
+	// 				}
+	// 				if (!back) {
+	// 					// Corner piece
+	// 					R_SetTranslation(vec3(wx - 0.5f, wy - 0.5f, 0));
+	// 					R_SetRotation(vec3(0, 0, -PIHALF));
+	// 					R_DrawModel(cornerModel, worldTint);
+	// 				}
+	// 			}
+	// 			if (!right) {
+	// 				R_SetTranslation(vec3(wx + 0.5f, wy, 0));
+	// 				R_SetRotation(vec3(0, 0, PI/2));
+	// 				R_DrawModel(wallModel, worldTint);
+	// 				if (!front) {
+	// 					// Corner piece
+	// 					R_SetTranslation(vec3(wx + 0.5f, wy + 0.5f, 0));
+	// 					R_SetRotation(vec3(0, 0, PIHALF));
+	// 					R_DrawModel(cornerModel, worldTint);
+	// 				}
+	// 				if (!back) {
+	// 					// Corner piece
+	// 					R_SetTranslation(vec3(wx + 0.5f, wy - 0.5f, 0));
+	// 					R_SetRotation(vec3(0, 0, PI));
+	// 					R_DrawModel(cornerModel, worldTint);
+	// 				}
+	// 			}
+	// 			if (!back) {
+	// 				R_SetTranslation(vec3(wx, wy - 0.5f, 0));
+	// 				R_SetRotation(vec3(0, 0, PI));
+	// 				R_DrawModel(wallModel, worldTint);
+	// 			}
+	// 			if (!front) {
+	// 				R_SetTranslation(vec3(wx, wy + 0.5f, 0));
+	// 				R_SetRotation(vec3(0, 0, 0));
+	// 				R_DrawModel(wallModel, worldTint);
+	// 			}
+
+	print("Level loaded \n");
+}
+
 void Init(state_t* state)
 {
 	state->assetArena = virtual_heap_allocator(MB(100), MB(1));
@@ -254,18 +410,7 @@ void Init(state_t* state)
 	state->testboxModel = LoadGltfModel("assets/testbox.glb");
 	state->corridorDefaultModel = LoadGltfModel("assets/corridor_default.glb");
 
-	game_t* game = &state->game;
-	texture_t levelBitmap = R_LoadTexture("assets/level.bmp");
-	texture_t levelSpawnBitmap = R_LoadTexture("assets/level_spawn.bmp");
-	assert(levelBitmap.width == LEVEL_GRID_SIZE && levelBitmap.height == LEVEL_GRID_SIZE);
-	for (int i=0; i<(levelBitmap.width*levelBitmap.height); ++i) {
-		state->game.level[i] = (levelBitmap.texels[i] == 0xFF0000FF);
-	}
-	for (int y=0; y<LEVEL_GRID_SIZE; ++y) for (int x=0; x<LEVEL_GRID_SIZE; ++x) {
-		if (levelSpawnBitmap.texels[y*LEVEL_GRID_SIZE+x] == 0xFFFFFFFF) {
-			game->playerPos = vec3(x, y, 0);
-		}
-	}
+	LoadLevel();
 
 	state->window = vid_init_window("Linux Window", 320*4, 240*4, 0);
 
@@ -288,6 +433,8 @@ void Update(state_t* state)
 	framebuffer = state->framebuffer;
 	depthbuffer = state->depthbuffer;
 	window_t* vid = &state->window;
+	game_t* game = &state->game;
+
 	vid_poll_events(vid);
 
 	if (vid->quit) {
@@ -299,7 +446,11 @@ void Update(state_t* state)
 	state->sysTimePrev = state->sysTime;
 	state->gameTime += state->deltaTime * 1.0f;
 
-	game_t* game = &state->game;
+	// if (vid->keyboard.modifiers.control.down vid_key_down())
+	if (vid_key_down(vid, KEY_CONTROL) && vid_key_released(vid, KEY_R)) {
+		LoadLevel();
+	}
+
 	int xMove = 0;
 	int yMove = 0;
 	if (vid_key_down(&state->window, KEY_W)) {
@@ -338,6 +489,8 @@ void Update(state_t* state)
 		state->game.playerRotation.x = max(state->game.playerRotation.x, -(PIHALF-0.1f));
 		state->game.playerRotation.z += state->window.mouse.delta.x * state->deltaTime * lookSpeed;
 	}
+	// state->game.playerRotation.z += state->deltaTime;
+	
 	// if (state->game.playerRotation.y > PIHALF) {
 	// 	state->game.playerRotation.y = PIHALF;
 	// }
@@ -345,7 +498,7 @@ void Update(state_t* state)
 
 	// print("player %f, %f, %f \n", game->playerPos.x, game->playerPos.y, game->playerPos.z);
 
-	RenderWorld();
+	R_RenderFrame();
 	
 	// for (int idx=0; idx<320*240; ++idx) {
 	// 	framebuffer[idx] = depthbuffer[idx] * 10.0f;
@@ -353,14 +506,30 @@ void Update(state_t* state)
 
 	// glXMakeCurrent(vid->sysDisplay, vid->sysWindow, vid->sysGLContext);
 
-	uint32_t w, h;
-	glXQueryDrawable(vid->sysDisplay, vid->sysWindow, GLX_WIDTH, &w);
-	glXQueryDrawable(vid->sysDisplay, vid->sysWindow, GLX_HEIGHT, &h);
-	// printf("size %i, %i \n", w, h);
+	uint32_t drawableWidth, drawableHeight;
+	glXQueryDrawable(vid->sysDisplay, vid->sysWindow, GLX_WIDTH, &drawableWidth);
+	glXQueryDrawable(vid->sysDisplay, vid->sysWindow, GLX_HEIGHT, &drawableHeight);
+	// print("size %i, %i \n", w, h);
 	// glDisable(GL_SCISSOR_TEST);
 	// glScissor(0, 0, vid->width, vid->height);
 	// glViewport(0, 0, vid->width, vid->height);
-	glViewport(0, 0, w,  h);
+
+	vidrect_t res = {320, 240};
+	vidrect_t scaledRes = {320, 240};
+	int sx = 2;
+	int sy = 2;
+	while (res.x*sx <= drawableWidth && res.y*sy <= drawableHeight) {
+		scaledRes.x = res.x * sx;
+		scaledRes.y = res.y * sy;
+		++sx;
+		++sy;
+	}
+
+	// print("scaled %i, %i \n", scaledRes.x, scaledRes.y);
+
+	int xMargin = (drawableWidth - scaledRes.x) / 2;
+	int yMargin = (drawableHeight - scaledRes.y) / 2;
+	glViewport(xMargin, yMargin, scaledRes.x,  scaledRes.y);
 
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
@@ -370,7 +539,7 @@ void Update(state_t* state)
 	glBindTexture(GL_TEXTURE_2D, state->framebufferTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->framebuffer);
 
-	glClearColor(0, 1, 0, 1);
+	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
 
 	glEnable(GL_TEXTURE_2D);
