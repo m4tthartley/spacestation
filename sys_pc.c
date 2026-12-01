@@ -238,7 +238,6 @@ void LoadAssets()
 	sys_listing_t list = sys_listing("assets");
 	while (sys_next(&list)) {
 		if (strfind(list.file.filename, ".glb")) {
-			print("asset file: %s \n", list.file.filename);
 			if (assetCount < array_size(assets)) {
 				asset_t* asset = assets + assetCount++;
 				strbcopy(asset->name, list.file.filename, sizeof(asset->name));
@@ -438,6 +437,7 @@ void Update(state_t* state)
 	vid_poll_events(vid);
 
 	if (vid->quit) {
+		vid_close_window(vid);
 		exit(0);
 	}
 
@@ -490,7 +490,7 @@ void Update(state_t* state)
 		state->game.playerRotation.z += state->window.mouse.delta.x * state->deltaTime * lookSpeed;
 	}
 	// state->game.playerRotation.z += state->deltaTime;
-	
+
 	// if (state->game.playerRotation.y > PIHALF) {
 	// 	state->game.playerRotation.y = PIHALF;
 	// }
