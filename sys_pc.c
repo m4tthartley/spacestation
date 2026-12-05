@@ -223,30 +223,37 @@ model_t LoadGltfModel(char* path)
 	return model;
 }
 
-typedef struct {
-	char name[32];
-	model_t model;
-} asset_t;
-
-// TODO: Maybe make a macro for making static arrays with counts and include add/remove functions
-asset_t assets[64];
-int assetCount = 0;
-
 void LoadAssets()
 {
+	state_t* state = GetState();
+
 	// sys_list_files("assets", FALSE, stat_t *output, int length)
 	sys_listing_t list = sys_listing("assets");
 	while (sys_next(&list)) {
 		if (strfind(list.file.filename, ".glb")) {
-			if (assetCount < array_size(assets)) {
-				asset_t* asset = assets + assetCount++;
+			if (state->assetCount < array_size(state->assets)) {
+				asset_t* asset = state->assets + state->assetCount++;
 				strbcopy(asset->name, list.file.filename, sizeof(asset->name));
 				asset->model = LoadGltfModel(strformat("assets/%s", list.file.filename));
+				print("%s \n", list.file.filename);
 			} else {
 				sys_print_err("No more asset slots available");
 			}
 		}
 	}
+}
+
+asset_t* GetAsset(char* name)
+{
+	state_t* state = GetState();
+
+	for (int i=0; i<state->assetCount; ++i) {
+		if (strcompare(state->assets[i].name, name)) {
+			return state->assets + i;
+		}
+	}
+
+	return NULL;
 }
 
 tile_t* GetTile(int x, int y)
@@ -282,21 +289,30 @@ void LoadLevel()
 			bool_t back = levelBitmap.texels[(y-1)*LEVEL_GRID_SIZE + x] == floorColor;
 			bool_t front = levelBitmap.texels[(y+1)*LEVEL_GRID_SIZE + x] == floorColor;
 
-			if (!left) {
-				tile_t* leftTile = &game->level[y*LEVEL_GRID_SIZE + (x-1)];
-				leftTile->flags |= TILE_WALL_LEFT;
-				leftTile->rotation = -PI/2;
+			bool_t backLeft = levelBitmap.texels[(y-1)*LEVEL_GRID_SIZE + (x-1)] == floorColor;
 
-				// Corner pieces
-				if (!front) {
-					tile_t* tile = GetTile(x-1, y+1);
-					tile->type = TILE_WALL_CORNER;
-					tile->rotation = 0;
-				}
-				if (!back) {
-					tile_t* tile = GetTile(x-1, y-1);
-					tile->type = TILE_WALL_CORNER;
-					tile->rotation = -PI/2;
+			if (!left) {
+				if (backLeft) {
+					// corner
+					tile_t* tile = GetTile(x-1, y);
+					tile->type = TILE_WALL_CONVEX_CORNER;
+					tile->rotation = PI/2;
+				} else {
+					tile_t* leftTile = &game->level[y*LEVEL_GRID_SIZE + (x-1)];
+					leftTile->flags |= TILE_WALL_LEFT;
+					leftTile->rotation = -PI/2;
+
+					// Corner pieces
+					if (!front) {
+						tile_t* tile = GetTile(x-1, y+1);
+						tile->type = TILE_WALL_CORNER;
+						tile->rotation = 0;
+					}
+					if (!back) {
+						tile_t* tile = GetTile(x-1, y-1);
+						tile->type = TILE_WALL_CORNER;
+						tile->rotation = -PI/2;
+					}
 				}
 			}
 			if (!right) {
@@ -428,6 +444,8 @@ void Init(state_t* state)
 
 void Update(state_t* state)
 {
+	double beginFrameTime = time_get_ms();
+
 	__state = state;
 	framebuffer = state->framebuffer;
 	depthbuffer = state->depthbuffer;
@@ -445,6 +463,13 @@ void Update(state_t* state)
 	state->deltaTime = clamp((state->sysTime - state->sysTimePrev) / 1000.0f, 0, 0.5f);
 	state->sysTimePrev = state->sysTime;
 	state->gameTime += state->deltaTime * 1.0f;
+
+	++state->fpsCounter;
+	if ((state->sysTime - state->lastFpsSample) >= 1000.0f) {
+		state->lastFpsSample = state->sysTime;
+		state->fps = state->fpsCounter;
+		state->fpsCounter = 0;
+	}
 
 	// if (vid->keyboard.modifiers.control.down vid_key_down())
 	if (vid_key_down(vid, KEY_CONTROL) && vid_key_released(vid, KEY_R)) {
@@ -525,7 +550,9 @@ void Update(state_t* state)
 		++sy;
 	}
 
-	// print("scaled %i, %i \n", scaledRes.x, scaledRes.y);
+	double endFrameTime = time_get_ms();
+	double frameTime = endFrameTime - beginFrameTime;
+	state->frameTime = frameTime;
 
 	int xMargin = (drawableWidth - scaledRes.x) / 2;
 	int yMargin = (drawableHeight - scaledRes.y) / 2;

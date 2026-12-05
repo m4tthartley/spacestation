@@ -20,7 +20,7 @@ else
 fi
 
 echo "Building game library..."
-gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC
+gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC -O2
 mv ./build/game.tmp.so ./build/game.so
 
 # ./build/game

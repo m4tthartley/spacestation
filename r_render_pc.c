@@ -13,6 +13,7 @@
 #include "r_clip.c"
 #include "r_rasterize_scanline.c"
 #include "r_rasterize_bbox.c"
+#include "r_font.c"
 
 
 renderer_t renderer;
@@ -1242,6 +1243,12 @@ void RenderTestWallPanel()
 	R_DrawQuads(verts2, 12, 0xFFAA88);
 
 	R_DrawModel(wallModel, 0xFFFFFF);
+
+	R_SetTranslation(vec3(32.0f, 4.0f, 0.0f));
+	asset_t* wallCorner = GetAsset("wall_corner.glb");
+	if (wallCorner) {
+		R_DrawModel(wallCorner->model, 0xFFFFFF);
+	}
 }
 
 void Render3DModelTestScene()
@@ -1405,6 +1412,15 @@ void RenderWorld()
 				R_DrawModel(cornerModel, worldTint);
 			}
 
+			if (tile.type == TILE_WALL_CONVEX_CORNER) {
+				// R_SetTranslation(vec3(wx - 0.5f, wy + 0.5f, 0));
+				asset_t* asset = GetAsset("wall_corner.glb");
+				if (asset) {
+				R_SetRotation(vec3(0, 0, tile.rotation));
+					R_DrawModel(asset->model, worldTint);
+				}
+			}
+
 			// if (tile.flags & TILE_WALL_LIGHT) {
 			// 	// R_SetRotation(vec3(-1.0f, 0, tile.rotation));
 			// 	// R_SetTranslation(vec3(wx, wy - 0.3f, 0.5f + 1.9f));
@@ -1428,6 +1444,7 @@ void RenderWorld()
 void R_RenderFrame()
 {
 	state_t* state = GetState();
+	renderer.resolution = (vidrect_t){0, 0, 320, 240};
 
 	R_Clear();
 
@@ -1440,4 +1457,10 @@ void R_RenderFrame()
 	// Render3DTestScene();
 	// Render3DModelTestScene();
 	RenderWorld();
+
+	R_BlitFont(vec2(10, renderer.resolution.h - 16), strformat("fps %i", state->fps));
+	// R_BlitFont(vec2(10, renderer.resolution.h - 28), strformat("frame time %f", state->frameTime));
+	
+	// R_BlitFont(vec2(10, renderer.resolution.h - 16), "This is a game about being on a spaceship");
+
 }

@@ -4,4 +4,4 @@
 ##
 
 
-builder -D. -D../core/core -B./build.sh -Ec,h,sh
+corebuild -D. -D../core/core -B./build.sh -Ec,h,sh

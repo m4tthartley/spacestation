@@ -109,6 +109,7 @@ typedef struct {
 	bool_t scanlineRasterization;
 	camera_t camera;
 	bool_t lightingEnabled;
+	vidrect_t resolution;
 } renderer_t;
 
 

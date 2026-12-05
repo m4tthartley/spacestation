@@ -25,6 +25,7 @@ typedef enum {
 	TILE_FLOOR,
 	TILE_WALL,
 	TILE_WALL_CORNER,
+	TILE_WALL_CONVEX_CORNER,
 } tile_type_t;
 typedef struct {
 	tile_type_t type;
@@ -37,6 +38,11 @@ typedef struct {
 	vec3_t playerPos;
 	vec3_t playerRotation;
 } game_t;
+
+typedef struct {
+	char name[32];
+	model_t model;
+} asset_t;
 
 typedef struct {
 	// System
@@ -59,19 +65,30 @@ typedef struct {
 	model_t testboxModel;
 	model_t corridorDefaultModel;
 
+	// TODO: Maybe make a macro for making static arrays with counts and include add/remove functions
+	asset_t assets[64];
+	int assetCount;
+
 	// Time
 	double sysTime;
 	double sysTimePrev;
 	float deltaTime;
 	float gameTime;
+	int fps;
+	int fpsCounter;
+	double lastFpsSample;
+	float frameTime;
+	float avgFrameTime;
 
 	game_t game;
 } state_t;
+
 
 state_t* GetState();
 file_data_t* Sys_LoadFile(allocator_t* allocator, char* path);
 texture_t R_LoadTexture(char* path);
 model_t GenerateModelFromQuads(mvertex_t* vertices, int quadCount, char* textureFile);
+asset_t* GetAsset(char* name);
 
 
 #endif
