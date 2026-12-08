@@ -97,19 +97,29 @@ typedef struct {
 	float power;
 } r_light_t;
 
+typedef enum {
+	R_DEPTHBUFFER				= (1<<0),
+	R_SCANLINE_RASTERIZATION	= (1<<1),
+	R_LIGHTING					= (1<<2),
+} r_setting_flag_t;
+
 typedef struct {
 	uint32_t* framebuffer;
 	float* depthbuffer;
+	vidrect_t resolution;
+
+	// Settings
 	vec3_t translation;
 	vec3_t rotation;
 	vec3_t scale;
+	camera_t camera;
 	texture_t* texture;
+	color_t color;
 	projection_type_t projectionType;
 	perspective_factors_t perspectiveFactors;
 	bool_t scanlineRasterization;
-	camera_t camera;
 	bool_t lightingEnabled;
-	vidrect_t resolution;
+	uint32_t optionFlags;
 } renderer_t;
 
 
@@ -127,6 +137,8 @@ extern inline vertex_t MVertexToVertex(mvertex_t v)
 
 
 renderer_t* GetRenderer();
+bool_t R_IsEnabled(r_setting_flag_t option);
+
 color_t Color32(float r, float g, float b, float a);
 color_t Color32FromVec3(vec3_t v);
 vec4_t Color32ToFloat(color_t c);

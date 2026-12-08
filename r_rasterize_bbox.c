@@ -63,6 +63,13 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 
 	for (int y=ibottom; y<=itop; ++y) {
 		for (int x=ileft; x<=iright; ++x) {
+
+			bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
+			if (!inFrameBounds) {
+				// TODO: This check really needs to not be here
+				continue;
+			}
+
 			vec3_t t = BarycentricCoords(vec2(x, y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
 			if (t.x < 0 || t.y < 0 || t.z < 0) {
 				continue;
@@ -75,8 +82,12 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 			vertex_t v = LerpTriVetices(vec2(x, y), v0, v1, v2);
 			float w = 1.0f / v.pos.w;
 
-			if (rdr->depthbuffer[y*res.w + x] < w) {
-				continue;
+			if (R_IsEnabled(R_DEPTHBUFFER)) {
+				if (rdr->depthbuffer[y*res.w + x] < w) {
+					continue;
+				}
+
+				rdr->depthbuffer[y*res.w + x] = w;
 			}
 
 			v.texcoord = mul2(v.texcoord, vec2f(w));
@@ -105,15 +116,13 @@ void R_RasterizeBBoxTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t colo
 					((uint32_t)((float)ty*8)<<8);
 			}
 
-			if (y > -1 && y < res.h && x > -1 && x < res.w) { // TODO: This check really needs to not be here
-				// MixColor32(MixColor32(color, vertexColor), texel)
-				vec4_t c = Color32ToFloat(color);
-				// vec4_t vc = Color32ToFloat(vertexColor);
-				vec4_t t = Color32ToFloat(texel);
-				vec4_t finalColor = min4(mul4(mul4(c, vec4f3(v.color, 1)), t), vec4f(1));
-				rdr->framebuffer[y*res.w + x] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
-				rdr->depthbuffer[y*res.w + x] = w;
-			}
+			
+			// MixColor32(MixColor32(color, vertexColor), texel)
+			vec4_t c = Color32ToFloat(color);
+			// vec4_t vc = Color32ToFloat(vertexColor);
+			vec4_t texelf = Color32ToFloat(texel);
+			vec4_t finalColor = min4(mul4(mul4(c, vec4f3(v.color, 1)), texelf), vec4f(1));
+			rdr->framebuffer[y*res.w + x] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
 		}
 	}
 }

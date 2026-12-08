@@ -86,6 +86,13 @@ uint32_t MixColor32(color_t a, color_t b)
 	return Color32(c.r, c.g, c.b, c.a);
 }
 
+void R_ResetTransform()
+{
+	__rTranslation = (vec3_t){0};
+	__rRotation = (vec3_t){0};
+	__rScale = (vec3_t){1, 1, 1};
+}
+
 void R_SetTranslation(vec3_t translation)
 {
 	__rTranslation = translation;
@@ -111,6 +118,11 @@ void R_Texture(texture_t* tex)
 	__rActiveTexture = tex;
 }
 
+void R_Color(color_t color)
+{
+	GetRenderer()->color = color;
+}
+
 void R_Projection(projection_type_t type)
 {
 	__rProjectionType = type;
@@ -125,6 +137,21 @@ void R_SetCamera(vec3_t pos, vec3_t rotation)
 void R_EnableLighting(bool_t v)
 {
 	__rLightingEnabled = v;
+}
+
+void R_Enable(r_setting_flag_t setting)
+{
+	GetRenderer()->optionFlags |= setting;
+}
+
+void R_Disable(r_setting_flag_t setting)
+{
+	GetRenderer()->optionFlags &= ~setting;
+}
+
+bool_t R_IsEnabled(r_setting_flag_t option)
+{
+	return GetRenderer()->optionFlags & option;
 }
 
 vec3_t R_RotateVector3(vec3_t v, vec3_t rotation)
@@ -145,7 +172,6 @@ vec3_t R_RotateVector3(vec3_t v, vec3_t rotation)
 		yCos*v.z - ySin*v.x,
 	};
 
-	// NOTE: Just Z rotation right now
 	float zCos = cosf(rotation.z);
 	float zSin = sinf(rotation.z);
 	v = (vec3_t){
@@ -249,31 +275,47 @@ vec4_t R_PerspectiveTransform(vec3_t in)
 	return out;
 }
 
-vec3_t R_ApplyTransforms(vec3_t in)
+vec3_t R_WorldTransform(vec3_t in)
 {
-	// World Transform
-	in = R_RotateVector3(in, __rRotation);
+	// in = R_RotateVector3(in, __rRotation);
+	in = R_RotateVec3X(in, __rRotation.x);
+	in = R_RotateVec3Y(in, __rRotation.y);
+	in = R_RotateVec3Z(in, __rRotation.z);
+
 	in = mul3(in, __rScale);
 	in = add3(in, __rTranslation);
-
-	// Camera Transform
-	vec3_t cameraTranslation = neg3(__rCamera.pos);
-	vec3_t cameraRotation = neg3(__rCamera.rotation);
-	in = add3(in, cameraTranslation);
-	in = R_RotateVec3Z(in, cameraRotation.z);
-	in = R_RotateVec3X(in, cameraRotation.x);
 
 	return in;
 }
 
-vec3_t R_ApplyRotations(vec3_t in)
+vec3_t R_CameraTransform(vec3_t in)
+{
+	vec3_t cameraTranslation = neg3(__rCamera.pos);
+	vec3_t cameraRotation = neg3(__rCamera.rotation);
+
+	in = add3(in, cameraTranslation);
+	in = R_RotateVec3Z(in, cameraRotation.z);
+	in = R_RotateVec3X(in, cameraRotation.x);
+	// in = R_RotateVec3Y(in, cameraRotation.y);
+
+	return in;
+}
+
+vec3_t R_ApplyTransforms(vec3_t in)
+{
+	in = R_WorldTransform(in);
+	in = R_CameraTransform(in);
+	return in;
+}
+
+vec3_t R_WorldRotation(vec3_t in)
 {
 	// World Transform
 	in = R_RotateVector3(in, __rRotation);
 
-	// Camera Transform
-	vec3_t cameraRotation = neg3(__rCamera.rotation);
-	in = R_RotateVector3(in, cameraRotation);
+	// // Camera Transform
+	// vec3_t cameraRotation = neg3(__rCamera.rotation);
+	// in = R_RotateVector3(in, cameraRotation);
 
 	return in;
 }
@@ -320,6 +362,18 @@ vertex_t R_TransformAndProject(mvertex_t in) // NOTE: This doesn't rotate normal
 	}
 
 	return out;
+}
+
+bool_t PointBoxIntersection2(vec2_t point, vec2_t boxPos, vec2_t boxSize)
+{
+	if (point.x > boxPos.x &&
+		point.y > boxPos.y &&
+		point.x < (boxPos.x + boxSize.x) &&
+		point.y < (boxPos.y + boxSize.y)) {
+		return TRUE;
+	}
+
+	return FALSE;
 }
 
 void R_Clear()
@@ -458,11 +512,14 @@ void R_BlitPixelWithDepth(int x, int y, color_t color, float depth)
 {
 	vidrect_t res = {0, 0, 320, 240};
 	if (x >= 0 && x < res.w && y >= 0 && y < res.h) {
-		if (depthbuffer[y*res.w + x] < depth) {
-			return;
+		if (R_IsEnabled(R_DEPTHBUFFER)) {
+			if (depthbuffer[y*res.w + x] < depth) {
+				return;
+			}
+			depthbuffer[y*res.w + x] = depth;
 		}
+
 		framebuffer[y*res.w + x] = color;
-		depthbuffer[y*res.w + x] = depth;
 	}
 }
 
@@ -716,6 +773,18 @@ void R_DrawLine(vec3_t in0, vec3_t in1, color_t color)
 	R_RasterizeLine(v0, v1, color);
 }
 
+void R_DrawLineQuad(vec3_t pos, vec3_t size)
+{
+	vec3_t p0 = pos;
+	vec3_t p1 = vec3(pos.x+size.x, pos.y, 0);
+	vec3_t p2 = vec3(pos.x+size.x, pos.y+size.y, 0);
+	vec3_t p3 = vec3(pos.x, pos.y+size.y, 0);
+	R_DrawLine(p0, p1, GetRenderer()->color);
+	R_DrawLine(p1, p2, GetRenderer()->color);
+	R_DrawLine(p2, p3, GetRenderer()->color);
+	R_DrawLine(p3, p0, GetRenderer()->color);
+}
+
 void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 {
 	// vertex_t v0 = MVertexToVertex(in0);
@@ -731,21 +800,29 @@ void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 	// R_DrawPoint(in2.pos, 0x00FF00);
 
 	// World Transform
-	in0.pos = R_RotateVector3(in0.pos, __rRotation);
-	in1.pos = R_RotateVector3(in1.pos, __rRotation);
-	in2.pos = R_RotateVector3(in2.pos, __rRotation);
-	in0.normal = R_RotateVector3(in0.normal, __rRotation);
-	in1.normal = R_RotateVector3(in1.normal, __rRotation);
-	in2.normal = R_RotateVector3(in2.normal, __rRotation);
-	// vertex_t* v = verts + i;
+	// in0.pos = R_RotateVector3(in0.pos, __rRotation);
+	// in1.pos = R_RotateVector3(in1.pos, __rRotation);
+	// in2.pos = R_RotateVector3(in2.pos, __rRotation);
+	// in0.normal = R_RotateVector3(in0.normal, __rRotation);
+	// in1.normal = R_RotateVector3(in1.normal, __rRotation);
+	// in2.normal = R_RotateVector3(in2.normal, __rRotation);
 
-	in0.pos = mul3(in0.pos, __rScale);
-	in1.pos = mul3(in1.pos, __rScale);
-	in2.pos = mul3(in2.pos, __rScale);
+	// in0.pos = mul3(in0.pos, __rScale);
+	// in1.pos = mul3(in1.pos, __rScale);
+	// in2.pos = mul3(in2.pos, __rScale);
 	
-	in0.pos = add3(in0.pos, __rTranslation);
-	in1.pos = add3(in1.pos, __rTranslation);
-	in2.pos = add3(in2.pos, __rTranslation);
+	// in0.pos = add3(in0.pos, __rTranslation);
+	// in1.pos = add3(in1.pos, __rTranslation);
+	// in2.pos = add3(in2.pos, __rTranslation);
+
+	in0.pos = R_WorldTransform(in0.pos);
+	in1.pos = R_WorldTransform(in1.pos);
+	in2.pos = R_WorldTransform(in2.pos);
+
+	// bool_t isBackface = dot3(in0.normal, sub3(in0.pos, __rCamera.pos)) >= 0.0f;
+	// if (isBackface) {
+	// 	return;
+	// }
 
 	// Lighting
 	// Gouraud shading
@@ -755,24 +832,28 @@ void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 	in2.color = mul3(in2.color, R_LightVertex(in2));
 
 	// Camera Transform
-	vec3_t cameraTranslation = neg3(__rCamera.pos);
-	in0.pos = add3(in0.pos, cameraTranslation);
-	in1.pos = add3(in1.pos, cameraTranslation);
-	in2.pos = add3(in2.pos, cameraTranslation);
+	// vec3_t cameraTranslation = neg3(__rCamera.pos);
+	// in0.pos = add3(in0.pos, cameraTranslation);
+	// in1.pos = add3(in1.pos, cameraTranslation);
+	// in2.pos = add3(in2.pos, cameraTranslation);
 
-	vec3_t cameraRotation = neg3(__rCamera.rotation);
-	in0.pos = R_RotateVec3Z(in0.pos, cameraRotation.z);
-	in0.pos = R_RotateVec3X(in0.pos, cameraRotation.x);
-	in1.pos = R_RotateVec3Z(in1.pos, cameraRotation.z);
-	in1.pos = R_RotateVec3X(in1.pos, cameraRotation.x);
-	in2.pos = R_RotateVec3Z(in2.pos, cameraRotation.z);
-	in2.pos = R_RotateVec3X(in2.pos, cameraRotation.x);
-	in0.normal = R_RotateVec3Z(in0.normal, cameraRotation.z);
-	in0.normal = R_RotateVec3X(in0.normal, cameraRotation.x);
-	in1.normal = R_RotateVec3Z(in1.normal, cameraRotation.z);
-	in1.normal = R_RotateVec3X(in1.normal, cameraRotation.x);
-	in2.normal = R_RotateVec3Z(in2.normal, cameraRotation.z);
-	in2.normal = R_RotateVec3X(in2.normal, cameraRotation.x);
+	// vec3_t cameraRotation = neg3(__rCamera.rotation);
+	// in0.pos = R_RotateVec3Z(in0.pos, cameraRotation.z);
+	// in0.pos = R_RotateVec3X(in0.pos, cameraRotation.x);
+	// in1.pos = R_RotateVec3Z(in1.pos, cameraRotation.z);
+	// in1.pos = R_RotateVec3X(in1.pos, cameraRotation.x);
+	// in2.pos = R_RotateVec3Z(in2.pos, cameraRotation.z);
+	// in2.pos = R_RotateVec3X(in2.pos, cameraRotation.x);
+	// in0.normal = R_RotateVec3Z(in0.normal, cameraRotation.z);
+	// in0.normal = R_RotateVec3X(in0.normal, cameraRotation.x);
+	// in1.normal = R_RotateVec3Z(in1.normal, cameraRotation.z);
+	// in1.normal = R_RotateVec3X(in1.normal, cameraRotation.x);
+	// in2.normal = R_RotateVec3Z(in2.normal, cameraRotation.z);
+	// in2.normal = R_RotateVec3X(in2.normal, cameraRotation.x);
+
+	in0.pos = R_CameraTransform(in0.pos);
+	in1.pos = R_CameraTransform(in1.pos);
+	in2.pos = R_CameraTransform(in2.pos);
 
 	// Projection transform
 	vertex_t v0;
@@ -791,6 +872,12 @@ void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 			v2 = MVertexToVertex(in2);
 			break;
 	}
+
+	// float isBackface = TriangleArea(in0.pos.xy, in1.pos.xy, in2.pos.xy) <= 0.0f;
+	// bool_t isBackface = ((in1.pos.x-in0.pos.x) * (in2.pos.y-in0.pos.y) - (in2.pos.x-in0.pos.x) * (in1.pos.y-in0.pos.y)) <= 0.0f;
+	// if (isBackface) {
+	// 	return;
+	// }
 
 	// v0.pos.w = 1.0f;
 	// v1.pos.w = 1.0f;
@@ -1236,19 +1323,19 @@ void RenderTestWallPanel()
 	// R_Projection(R_PERSPECTIVE);
 	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
 
-	R_SetTranslation(vec3(32.0f, 3.0f + (sinf(x) * 0.5f), 0.0f));
-	R_SetRotation(vec3(0, 0, x));
+	R_SetTranslation(vec3(4.5f, 4.5f, 0.0f));
+	R_SetRotation(vec3(sinf(x), 0, x));
 	// R_SetRotation(vec3(0, -0.5, 0));
 	R_SetScale(vec3f(1));
 	R_DrawQuads(verts2, 12, 0xFFAA88);
 
 	R_DrawModel(wallModel, 0xFFFFFF);
 
-	R_SetTranslation(vec3(32.0f, 4.0f, 0.0f));
-	asset_t* wallCorner = GetAsset("wall_corner.glb");
-	if (wallCorner) {
-		R_DrawModel(wallCorner->model, 0xFFFFFF);
-	}
+	// R_SetTranslation(vec3(32.0f, 4.0f, 0.0f));
+	// asset_t* wallCorner = GetAsset("wall_corner.glb");
+	// if (wallCorner) {
+	// 	R_DrawModel(wallCorner->model, 0xFFFFFF);
+	// }
 }
 
 void Render3DModelTestScene()
@@ -1281,6 +1368,62 @@ void Render3DModelTestScene()
 	
 }
 
+void R_DrawRoomPortals(room_t* room);
+
+void R_DrawRoom(room_t* room)
+{
+	R_EnableLighting(FALSE);
+	for (int y=0; y<room->size.y; ++y) {
+		for (int x=0; x<room->size.x; ++x) {
+			tile_t tile = room->tiles[y*room->size.x + x];
+			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
+
+			if (tile.flags & TILE_WALL_LIGHT) {
+				// R_SetRotation(vec3(-1.0f, 0, tile.rotation));
+				// R_SetTranslation(vec3(wx, wy - 0.3f, 0.5f + 1.9f));
+
+				color_t lightColor = 0xFFAA88;
+
+				R_SetRotation(vec3(0.0f, 0, tile.rotation));
+				R_SetTranslation(vec3(tilePos.x, tilePos.y, 0));
+				R_DrawModel(wallLightModel, 0xFFFFFF);
+
+				vec3_t lightOffset = vec3(0, -0.3f, 2.4f);
+				lightOffset = R_RotateVec3Z(lightOffset, tile.rotation);
+				R_Light(add3(vec3(tilePos.x, tilePos.y, 0), lightOffset), lightColor, 1.5f /*1.0f + (sinf(time*2)*0.5f)*/);
+			}
+		}
+	}
+	R_EnableLighting(TRUE);
+
+	// R_ResetTransform();
+
+	for (int y=0; y<room->size.y; ++y) {
+		for (int x=0; x<room->size.x; ++x) {
+			tile_t tile = room->tiles[y*room->size.x + x];
+			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
+
+			if (tile.type == TILE_FLOOR) {
+				R_SetRotation(vec3(0, 0, 0));
+				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
+				R_DrawModel(floorModel, 0xFFFFFF);
+
+				R_SetRotation(vec3(PI, 0, 0));
+				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 2.6f)));
+				R_DrawModel(floorModel, 0xFFFFFF);
+			}
+		}
+	}
+}
+
+void R_DrawRoomPortals(room_t* room)
+{
+	for (int i=0; i<room->portalCount; ++i) {
+		portal_t* portal = room->portals + i;
+		R_DrawRoom(portal->room);
+	}
+}
+
 void RenderWorld()
 {
 	state_t* state = GetState();
@@ -1291,28 +1434,29 @@ void RenderWorld()
 	// print("%f, %f, %f \n", game->playerRotation.x, game->playerRotation.y, game->playerRotation.z);
 	// R_SetCamera(vec3(32, 2 + sinf(state->gameTime)*1, 1.5f), vec3(0.0f, 0.2f, 0));
 
-	R_EnableLighting(FALSE);
-	for (int wy=0; wy<LEVEL_GRID_SIZE; ++wy) {
-		for (int wx=0; wx<LEVEL_GRID_SIZE; ++wx) {
-			tile_t tile = game->level[wy*LEVEL_GRID_SIZE + wx];
-			if (tile.flags & TILE_WALL_LIGHT) {
-				// R_SetRotation(vec3(-1.0f, 0, tile.rotation));
-				// R_SetTranslation(vec3(wx, wy - 0.3f, 0.5f + 1.9f));
+	// R_EnableLighting(FALSE);
+	// for (int wy=0; wy<LEVEL_GRID_SIZE; ++wy) {
+	// 	for (int wx=0; wx<LEVEL_GRID_SIZE; ++wx) {
+	// 		tile_t tile = game->tiles[wy*LEVEL_GRID_SIZE + wx];
+	// 		if (tile.flags & TILE_WALL_LIGHT) {
+	// 			// R_SetRotation(vec3(-1.0f, 0, tile.rotation));
+	// 			// R_SetTranslation(vec3(wx, wy - 0.3f, 0.5f + 1.9f));
 
-				color_t lightColor = 0xFFAA88;
+	// 			color_t lightColor = 0xFFAA88;
 
-				R_SetRotation(vec3(0.0f, 0, tile.rotation));
-				R_SetTranslation(vec3(wx, wy, 0));
-				R_DrawModel(wallLightModel, 0xFFFFFF);
+	// 			R_SetRotation(vec3(0.0f, 0, tile.rotation));
+	// 			R_SetTranslation(vec3(wx, wy, 0));
+	// 			R_DrawModel(wallLightModel, 0xFFFFFF);
 
-				vec3_t lightOffset = vec3(0, -0.3f, 2.4f);
-				lightOffset = R_RotateVec3Z(lightOffset, tile.rotation);
-				R_Light(add3(vec3(wx, wy, 0), lightOffset), lightColor, 1.5f /*1.0f + (sinf(time*2)*0.5f)*/);
-			}
-		}
-	}
+	// 			vec3_t lightOffset = vec3(0, -0.3f, 2.4f);
+	// 			lightOffset = R_RotateVec3Z(lightOffset, tile.rotation);
+	// 			R_Light(add3(vec3(wx, wy, 0), lightOffset), lightColor, 1.5f /*1.0f + (sinf(time*2)*0.5f)*/);
+	// 		}
+	// 	}
+	// }
 
-	R_EnableLighting(TRUE);
+	// R_EnableLighting(TRUE);
+	R_Enable(R_DEPTHBUFFER);
 
 	RenderTestWallPanel();
 
@@ -1320,6 +1464,8 @@ void RenderWorld()
 	// R_SetTranslation(vec3(0.0f, -0.5f, -1.5f - (sinf(x) * 0.5f)));
 	// R_DrawModel(floorModel, 0xFF8888);
 
+	
+	#if 0
 	R_SetTranslation(vec3(32, 3, 1));
 	R_SetRotation(vec3(0, 0, 0));
 	R_SetScale(vec3f(1));
@@ -1327,7 +1473,7 @@ void RenderWorld()
 	color_t worldTint = 0xFFFFFF; //0xFF8888
 	for (int wy=0; wy<LEVEL_GRID_SIZE; ++wy) {
 		for (int wx=0; wx<LEVEL_GRID_SIZE; ++wx) {
-			tile_t tile = game->level[wy*LEVEL_GRID_SIZE + wx];
+			tile_t tile = game->tiles[wy*LEVEL_GRID_SIZE + wx];
 
 			if (tile.type == TILE_FLOOR) {
 				R_SetRotation(vec3(0, 0, 0));
@@ -1432,6 +1578,34 @@ void RenderWorld()
 			// }
 		}
 	}
+#endif
+
+
+	level_t* level = state->level;
+	for (int i=0; i<level->roomCount; ++i) {
+		room_t* room = level->rooms + i;
+		if (PointBoxIntersection2(game->playerPos.xy, point_to_vec2(room->worldOffset), point_to_vec2(room->size))) {
+			state->currentRoom = room;
+		}
+	}
+
+	// Assume the first room is the right one FOR NOW
+	assert(state->level->roomCount);
+	room_t* room = state->currentRoom;
+
+	if (state->currentRoom) {
+		R_DrawRoom(room);
+		R_DrawRoomPortals(room);
+
+		R_ResetTransform();
+		// print("depthbuffer %i \n", R_IsEnabled(R_DEPTHBUFFER));
+		R_Disable(R_DEPTHBUFFER);
+
+		vec3_t pos = vec3f2(point_to_vec2(state->currentRoom->worldOffset), 0);
+		// pos = sub3(pos, vec3(0.5f, 0.5f, 0));
+		vec3_t size = vec3f2(point_to_vec2(state->currentRoom->size), 0);
+		R_DrawLineQuad(pos, size);
+	}
 
 	// Lights debug
 	// R_SetTranslation(vec3(0, 0, 0));
@@ -1447,6 +1621,7 @@ void R_RenderFrame()
 	renderer.resolution = (vidrect_t){0, 0, 320, 240};
 
 	R_Clear();
+	R_Color(0xFFFFFF);
 
 	state->lightCount = 0;
 

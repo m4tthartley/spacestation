@@ -13,6 +13,7 @@
 
 #include "sys_pc.h"
 #include "r_render_pc.c"
+#include "level.c"
 
 
 state_t* __state;
@@ -258,12 +259,13 @@ asset_t* GetAsset(char* name)
 
 tile_t* GetTile(int x, int y)
 {
-	return &GetState()->game.level[y*LEVEL_GRID_SIZE + x];
+	return &GetState()->tiles[y*LEVEL_GRID_SIZE + x];
 }
 
 void LoadLevel()
 {
-	game_t* game = &GetState()->game;
+	state_t* state = GetState();
+	game_t* game = &state->game;
 	texture_t levelBitmap = R_LoadTexture("assets/level.bmp");
 	texture_t levelSpawnBitmap = R_LoadTexture("assets/level_spawn.bmp");
 	texture_t levelLightsBitmap = R_LoadTexture("assets/level_lights.bmp");
@@ -275,14 +277,14 @@ void LoadLevel()
 	// 	}
 	// }
 
-	sys_zero_memory(game->level, sizeof(game->level));
+	sys_zero_memory(state->tiles, sizeof(state->tiles));
 
 	for (int y=0; y<LEVEL_GRID_SIZE; ++y) for (int x=0; x<LEVEL_GRID_SIZE; ++x) {
 		int index = y*LEVEL_GRID_SIZE+x;
 
 		color_t floorColor = 0xFF0000FF;
 		if (levelBitmap.texels[index] == floorColor) {
-			game->level[index].type = TILE_FLOOR;
+			state->tiles[index].type = TILE_FLOOR;
 
 			bool_t left = levelBitmap.texels[y*LEVEL_GRID_SIZE + (x-1)] == floorColor;
 			bool_t right = levelBitmap.texels[y*LEVEL_GRID_SIZE + (x+1)] == floorColor;
@@ -298,7 +300,7 @@ void LoadLevel()
 					tile->type = TILE_WALL_CONVEX_CORNER;
 					tile->rotation = PI/2;
 				} else {
-					tile_t* leftTile = &game->level[y*LEVEL_GRID_SIZE + (x-1)];
+					tile_t* leftTile = &state->tiles[y*LEVEL_GRID_SIZE + (x-1)];
 					leftTile->flags |= TILE_WALL_LEFT;
 					leftTile->rotation = -PI/2;
 
@@ -316,7 +318,7 @@ void LoadLevel()
 				}
 			}
 			if (!right) {
-				tile_t* leftTile = &game->level[y*LEVEL_GRID_SIZE + (x+1)];
+				tile_t* leftTile = &state->tiles[y*LEVEL_GRID_SIZE + (x+1)];
 				leftTile->flags |= TILE_WALL_RIGHT;
 				leftTile->rotation = PI/2;
 
@@ -333,12 +335,12 @@ void LoadLevel()
 				}
 			}
 			if (!back) {
-				tile_t* leftTile = &game->level[(y-1)*LEVEL_GRID_SIZE + x];
+				tile_t* leftTile = &state->tiles[(y-1)*LEVEL_GRID_SIZE + x];
 				leftTile->flags |= TILE_WALL_BACK;
 				leftTile->rotation = PI;
 			}
 			if (!front) {
-				tile_t* leftTile = &game->level[(y+1)*LEVEL_GRID_SIZE + x];
+				tile_t* leftTile = &state->tiles[(y+1)*LEVEL_GRID_SIZE + x];
 				leftTile->flags |= TILE_WALL_FRONT;
 				leftTile->rotation = 0;
 			}
@@ -351,7 +353,7 @@ void LoadLevel()
 		}
 
 		if (levelLightsBitmap.texels[index] == 0xFF00FF00) {
-			game->level[index].flags |= TILE_WALL_LIGHT;
+			state->tiles[index].flags |= TILE_WALL_LIGHT;
 		}
 	}
 
@@ -414,6 +416,7 @@ void LoadLevel()
 void Init(state_t* state)
 {
 	state->assetArena = virtual_heap_allocator(MB(100), MB(1));
+	// state->levelArena = virtual_bump_allocator(MB(100), MB(1));
 
 	LoadAssets();
 
@@ -426,6 +429,9 @@ void Init(state_t* state)
 	state->corridorDefaultModel = LoadGltfModel("assets/corridor_default.glb");
 
 	LoadLevel();
+	state->level = GenerateLevel();
+	// state->game.playerPos = vec3f(0);
+	state->game.playerPos.xy = add2(point_to_vec2(state->level->spawn), vec2f(0.5f));
 
 	state->window = vid_init_window("Linux Window", 320*4, 240*4, 0);
 
@@ -473,7 +479,9 @@ void Update(state_t* state)
 
 	// if (vid->keyboard.modifiers.control.down vid_key_down())
 	if (vid_key_down(vid, KEY_CONTROL) && vid_key_released(vid, KEY_R)) {
-		LoadLevel();
+		// LoadLevel();
+		state->level = GenerateLevel();
+		state->game.playerPos.xy = add2(point_to_vec2(state->level->spawn), vec2f(0.5f));
 	}
 
 	int xMove = 0;
@@ -514,7 +522,8 @@ void Update(state_t* state)
 		state->game.playerRotation.x = max(state->game.playerRotation.x, -(PIHALF-0.1f));
 		state->game.playerRotation.z += state->window.mouse.delta.x * state->deltaTime * lookSpeed;
 	}
-	// state->game.playerRotation.z += state->deltaTime;
+
+	// state->game.playerRotation.y += state->deltaTime;
 
 	// if (state->game.playerRotation.y > PIHALF) {
 	// 	state->game.playerRotation.y = PIHALF;
