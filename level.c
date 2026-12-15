@@ -51,8 +51,69 @@ void ConnectRooms(room_t* r0, int x0, int y0, room_t* r1, int x1, int y1)
 	r1->worldOffset.y = r0->worldOffset.y + y0 - y1;
 }
 
+tile_t* GetRoomTile(room_t* room, point_t pos)
+{
+	return room->tiles + (pos.y * room->size.x + pos.x);
+}
+
+void AddTile(room_t* room, point_t pos, tile_type_t type, int8_t rotation)
+{
+	if (pos.x < 0 || pos.y < 0 || pos.x >= room->size.x || pos.y >= room->size.y) {
+		print_err("Tile pos outside of room bounds \n");
+	}
+
+	tile_t* tile = GetRoomTile(room, pos);
+	tile->type = type;
+	tile->rotation = rotation;
+}
+
+void AddTileBlock(room_t* room, point_t pos, point_t size, tile_type_t type, int8_t rotation)
+{
+	for (int y=0; y<size.y; ++y) {
+		for (int x=0; x<size.x; ++x) {
+			AddTile(room, point(pos.x + x, pos.y + y), type, rotation);
+		}
+	}
+}
+
+level_t* GenerateBenchmarkLevel()
+{
+	state_t* state = GetState();
+	level_t* level = alloc_memory(&state->assetArena, sizeof(level_t));
+	sys_zero_memory(level, sizeof(level_t));
+
+	room_t* start = AddRoom(level, 9, 9);
+	AddWallLight(start, 2, 0);
+	AddWallLight(start, 6, 0);
+	AddWallLight(start, 6, 8);
+	AddWallLight(start, 2, 8);
+	AddWallLight(start, 0, 2);
+	AddWallLight(start, 0, 6);
+	AddWallLight(start, 8, 2);
+	AddWallLight(start, 8, 6);
+
+	AddTileBlock(start, point(8, 0), point(1, 8), TILE_WALL, 2);
+	AddTileBlock(start, point(0, 0), point(1, 8), TILE_WALL, -2);
+	AddTileBlock(start, point(0, 0), point(8, 1), TILE_WALL, 4);
+	AddTileBlock(start, point(1, 8), point(7, 1), TILE_WALL, 0);
+	AddTile(start, point(0, 0), TILE_WALL_CORNER, -2);
+	AddTile(start, point(8, 0), TILE_WALL_CORNER, 4);
+	AddTile(start, point(0, 8), TILE_WALL_CORNER, 0);
+	AddTile(start, point(8, 8), TILE_WALL_CORNER, 2);
+
+	level->spawn = point(4, 4);
+
+	print("Level generated... \n");
+
+	return level;
+}
+
 level_t* GenerateLevel()
 {
+#if 1
+	return GenerateBenchmarkLevel();
+#endif
+
 	state_t* state = GetState();
 	level_t* level = alloc_memory(&state->assetArena, sizeof(level_t));
 	sys_zero_memory(level, sizeof(level_t));
@@ -66,6 +127,12 @@ level_t* GenerateLevel()
 	AddWallLight(start, 0, 6);
 	AddWallLight(start, 8, 2);
 	AddWallLight(start, 8, 6);
+	// AddTile(start, point(8, 4), TILE_WALL, 2);
+	AddTileBlock(start, point(8, 0), point(1, 8), TILE_WALL, 2);
+	AddTileBlock(start, point(0, 0), point(1, 8), TILE_WALL, -2);
+	AddTileBlock(start, point(0, 0), point(8, 1), TILE_WALL, 4);
+	AddTile(start, point(0, 0), TILE_WALL_CORNER, -2);
+	AddTile(start, point(8, 0), TILE_WALL_CORNER, 4);
 
 	room_t* hall = AddRoom(level, 3, 7);
 	// room_t* second = AddRoom(14, 6);
@@ -75,6 +142,8 @@ level_t* GenerateLevel()
 	ConnectRooms(hall, 1, 7, second, 3, 0);
 
 	level->spawn = point(4, 4);
+
+	print("Level generated... \n");
 
 	return level;
 }

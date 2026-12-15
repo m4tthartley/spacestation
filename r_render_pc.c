@@ -10,41 +10,42 @@
 
 #include "sys_pc.h"
 #include "r_render.h"
+#include "r_util.c"
 #include "r_clip.c"
-#include "r_rasterize_scanline.c"
-#include "r_rasterize_bbox.c"
+#include "r_rasterize.c"
 #include "r_font.c"
+#include "r_pipeline.c"
 
 
-renderer_t renderer;
-uint32_t* framebuffer;
-float* depthbuffer;
-vec3_t __rTranslation = {0};
-vec3_t __rRotation = {0};
-vec3_t __rScale = {1, 1, 1};
-texture_t* __rActiveTexture = NULL;
-projection_type_t __rProjectionType = R_PROJECTION_NULL;
-perspective_factors_t __rPerspectiveFactors = {0};
-bool_t __rScanlineRasterization = FALSE;
-camera_t __rCamera = {0};
-bool_t __rLightingEnabled = FALSE;
+// renderer_t renderer;
+// uint32_t* framebuffer;
+// float* depthbuffer;
+// vec3_t __rTranslation = {0};
+// vec3_t __rRotation = {0};
+// vec3_t __rScale = {1, 1, 1};
+// texture_t* __rActiveTexture = NULL;
+// // projection_type_t __rProjectionType = R_PROJECTION_NULL;
+// perspective_factors_t __rPerspectiveFactors = {0};
+// // bool_t __rScanlineRasterization = FALSE;
+// camera_t __rCamera = {0};
+// // bool_t __rLightingEnabled = FALSE;
 
 
 renderer_t* GetRenderer()
 {
-	renderer.framebuffer = framebuffer;
-	renderer.depthbuffer = depthbuffer;
-	renderer.translation = __rTranslation;
-	renderer.rotation = __rRotation;
-	renderer.scale = __rScale;
-	renderer.texture = __rActiveTexture;
-	renderer.projectionType = __rProjectionType;
-	renderer.perspectiveFactors = __rPerspectiveFactors;
-	renderer.scanlineRasterization = __rScanlineRasterization;
-	renderer.camera = __rCamera;
-	renderer.lightingEnabled = __rLightingEnabled;
+	// renderer.framebuffer = framebuffer;
+	// renderer.depthbuffer = depthbuffer;
+	// renderer.translation = __rTranslation;
+	// renderer.rotation = __rRotation;
+	// renderer.scale = __rScale;
+	// renderer.texture = __rActiveTexture;
+	// // renderer.projectionType = __rProjectionType;
+	// renderer.perspectiveFactors = __rPerspectiveFactors;
+	// // renderer.scanlineRasterization = __rScanlineRasterization;
+	// renderer.camera = __rCamera;
+	// // renderer.lightingEnabled = __rLightingEnabled;
 
-	return &renderer;
+	return &GetState()->renderer;
 }
 
 color_t Color32(float r, float g, float b, float a)
@@ -86,143 +87,96 @@ uint32_t MixColor32(color_t a, color_t b)
 	return Color32(c.r, c.g, c.b, c.a);
 }
 
+vidrect_t ClampRect(vidrect_t rect, vidrect_t clamp)
+{
+	vidrect_t result = {
+		smax(rect.x, clamp.x),
+		smax(rect.y, clamp.y),
+		smin(rect.w, clamp.w),
+		smin(rect.h, clamp.h),
+	};
+
+	return result;
+}
+
 void R_ResetTransform()
 {
-	__rTranslation = (vec3_t){0};
-	__rRotation = (vec3_t){0};
-	__rScale = (vec3_t){1, 1, 1};
+	renderer_t* r = GetRenderer();
+	r->state.translation = (vec3_t){0};
+	r->state.rotation = (vec3_t){0};
+	r->state.scale = (vec3_t){1, 1, 1};
 }
 
 void R_SetTranslation(vec3_t translation)
 {
-	__rTranslation = translation;
+	renderer_t* r = GetRenderer();
+	r->state.translation = translation;
 }
 
 void R_SetRotation(vec3_t rotation)
 {
-	__rRotation = rotation;
+	renderer_t* r = GetRenderer();
+	r->state.rotation = rotation;
 }
 
 void R_SetScale(vec3_t scale)
 {
-	__rScale = scale;
+	renderer_t* r = GetRenderer();
+	r->state.scale = scale;
 }
 
 void R_Texture(texture_t* tex)
 {
+	renderer_t* r = GetRenderer();
+
 	if (tex && (!tex->texels || !tex->width || !tex->height)) {
 		print_err("Trying to use invalid texture, disabling textures \n");
-		__rActiveTexture = NULL;
+		r->state.texture = NULL;
 		return;
 	}
-	__rActiveTexture = tex;
+	r->state.texture = tex;
 }
 
 void R_Color(color_t color)
 {
-	GetRenderer()->color = color;
+	renderer_t* r = GetRenderer();
+	r->state.color = color;
 }
 
-void R_Projection(projection_type_t type)
-{
-	__rProjectionType = type;
-}
+// void R_Projection(projection_type_t type)
+// {
+// 	__rProjectionType = type;
+// }
 
 void R_SetCamera(vec3_t pos, vec3_t rotation)
 {
-	__rCamera.pos = pos;
-	__rCamera.rotation = rotation;
+	renderer_t* r = GetRenderer();
+	r->state.camera.pos = pos;
+	r->state.camera.rotation = rotation;
 }
 
-void R_EnableLighting(bool_t v)
+// void R_EnableLighting(bool_t v)
+// {
+// 	__rLightingEnabled = v;
+// }
+
+void R_Enable(r_option_flag_t setting)
 {
-	__rLightingEnabled = v;
+	GetRenderer()->state.flags |= setting;
 }
 
-void R_Enable(r_setting_flag_t setting)
+void R_Disable(r_option_flag_t setting)
 {
-	GetRenderer()->optionFlags |= setting;
+	GetRenderer()->state.flags &= ~setting;
 }
 
-void R_Disable(r_setting_flag_t setting)
+bool_t R_IsEnabled(r_option_flag_t option)
 {
-	GetRenderer()->optionFlags &= ~setting;
+	return GetRenderer()->state.flags & option;
 }
 
-bool_t R_IsEnabled(r_setting_flag_t option)
-{
-	return GetRenderer()->optionFlags & option;
-}
-
-vec3_t R_RotateVector3(vec3_t v, vec3_t rotation)
-{
-	float xCos = cosf(rotation.x);
-	float xSin = sinf(rotation.x);
-	v = (vec3_t){
-		v.x,
-		xCos*v.y + xSin*v.z,
-		xCos*v.z - xSin*v.y,
-	};
-
-	float yCos = cosf(rotation.y);
-	float ySin = sinf(rotation.y);
-	v = (vec3_t){
-		yCos*v.x + ySin*v.z,
-		v.y,
-		yCos*v.z - ySin*v.x,
-	};
-
-	float zCos = cosf(rotation.z);
-	float zSin = sinf(rotation.z);
-	v = (vec3_t){
-		zCos*v.x + zSin*v.y,
-		zCos*v.y - zSin*v.x,
-		v.z,
-	};
-
-	return v;
-}
-
-vec3_t R_RotateVec3X(vec3_t v, float r)
-{
-	float xCos = cosf(r);
-	float xSin = sinf(r);
-	v = (vec3_t){
-		v.x,
-		xCos*v.y + xSin*v.z,
-		xCos*v.z - xSin*v.y,
-	};
-	return v;
-}
-
-vec3_t R_RotateVec3Y(vec3_t v, float r)
-{
-	float yCos = cosf(r);
-	float ySin = sinf(r);
-	v = (vec3_t){
-		yCos*v.x + ySin*v.z,
-		v.y,
-		yCos*v.z - ySin*v.x,
-	};
-	return v;
-}
-
-vec3_t R_RotateVec3Z(vec3_t v, float r)
-{
-	float zCos = cosf(r);
-	float zSin = sinf(r);
-	v = (vec3_t){
-		zCos*v.x + zSin*v.y,
-		zCos*v.y - zSin*v.x,
-		v.z,
-	};
-	return v;
-}
-
-void R_PerspectiveProjection(float fov, float aspect, float near, float far)
-{
-	R_Projection(R_PERSPECTIVE);
-
+/*
+	// Creating the factors
 	float a = aspect;
 	float s = 1.0f / tanf((fov/180.0f*PI) / 2.0f);
 	float n = near;
@@ -234,16 +188,48 @@ void R_PerspectiveProjection(float fov, float aspect, float near, float far)
 		.zFactor = (f+n)/(n-f),
 		.zOffset = ((2*f*n)/(n-f)) * 1,
 	};
+
+	// Using the factors
+	out.pos.x = in.pos.x * p.xFactor;
+	out.pos.y = in.pos.z * p.yFactor;
+	out.pos.z = -in.pos.y * p.zFactor + p.zOffset;
+	out.pos.w = +in.pos.y;
+*/
+
+void R_PerspectiveProjection(float fov, float aspect, float near, float far)
+{
+	renderer_t* r = GetRenderer();
+
+	R_Enable(R_PERSPECTIVE_PROJECTION);
+
+	float a = aspect;
+	float s = 1.0f / tanf((fov/180.0f*PI) / 2.0f);
+	float n = near;
+	float f = far;
+
+	r->state.perspectiveFactors = (perspective_factors_t){
+		.xFactor = s / a,
+		.yFactor = s,
+		.zFactor = -(f+n)/(n-f),
+		.zOffset = ((2*f*n)/(n-f)) * 1,
+	};
+}
+
+void R_DisableProjection()
+{
+	R_Disable(R_PERSPECTIVE_PROJECTION | R_ORTHORAPHIC_PROJECTION);
 }
 
 vertex_t R_PerspectiveTransform__(mvertex_t in)
 {
+	renderer_t* r = GetRenderer();
+
 	vertex_t out;
 	out.texcoord = in.texcoord;
 	out.normal = in.normal;
 	out.color = in.color;
 
-	perspective_factors_t p = __rPerspectiveFactors;
+	perspective_factors_t p = r->state.perspectiveFactors;
 
 	// out.pos.x = in.pos.x * p.xFactor;
 	// out.pos.y = in.pos.y * p.yFactor;
@@ -251,17 +237,19 @@ vertex_t R_PerspectiveTransform__(mvertex_t in)
 	// out.pos.w = -in.pos.z;
 	out.pos.x = in.pos.x * p.xFactor;
 	out.pos.y = in.pos.z * p.yFactor;
-	out.pos.z = -in.pos.y * p.zFactor + p.zOffset;
+	out.pos.z = in.pos.y * p.zFactor + p.zOffset;
 	out.pos.w = +in.pos.y;
 
 	return out;
 }
 
-vec4_t R_PerspectiveTransform(vec3_t in)
+vec4_t R_PerspectiveTransform(vec3_t in, perspective_factors_t factors)
 {
+	renderer_t* r = GetRenderer();
+
 	vec4_t out;
 
-	perspective_factors_t p = __rPerspectiveFactors;
+	perspective_factors_t p = factors; //r->state.perspectiveFactors;
 
 	// out.pos.x = in.pos.x * p.xFactor;
 	// out.pos.y = in.pos.y * p.yFactor;
@@ -269,7 +257,7 @@ vec4_t R_PerspectiveTransform(vec3_t in)
 	// out.pos.w = -in.pos.z;
 	out.x = in.x * p.xFactor;
 	out.y = in.z * p.yFactor;
-	out.z = -in.y * p.zFactor + p.zOffset;
+	out.z = in.y * p.zFactor + p.zOffset;
 	out.w = +in.y;
 
 	return out;
@@ -277,21 +265,25 @@ vec4_t R_PerspectiveTransform(vec3_t in)
 
 vec3_t R_WorldTransform(vec3_t in)
 {
-	// in = R_RotateVector3(in, __rRotation);
-	in = R_RotateVec3X(in, __rRotation.x);
-	in = R_RotateVec3Y(in, __rRotation.y);
-	in = R_RotateVec3Z(in, __rRotation.z);
+	renderer_t* r = GetRenderer();
 
-	in = mul3(in, __rScale);
-	in = add3(in, __rTranslation);
+	// in = R_RotateVector3(in, __rRotation);
+	in = R_RotateVec3X(in, r->state.rotation.x);
+	in = R_RotateVec3Y(in, r->state.rotation.y);
+	in = R_RotateVec3Z(in, r->state.rotation.z);
+
+	in = mul3(in, r->state.scale);
+	in = add3(in, r->state.translation);
 
 	return in;
 }
 
 vec3_t R_CameraTransform(vec3_t in)
 {
-	vec3_t cameraTranslation = neg3(__rCamera.pos);
-	vec3_t cameraRotation = neg3(__rCamera.rotation);
+	renderer_t* r = GetRenderer();
+
+	vec3_t cameraTranslation = neg3(r->state.camera.pos);
+	vec3_t cameraRotation = neg3(r->state.camera.rotation);
 
 	in = add3(in, cameraTranslation);
 	in = R_RotateVec3Z(in, cameraRotation.z);
@@ -310,8 +302,10 @@ vec3_t R_ApplyTransforms(vec3_t in)
 
 vec3_t R_WorldRotation(vec3_t in)
 {
+	renderer_t* r = GetRenderer();
+
 	// World Transform
-	in = R_RotateVector3(in, __rRotation);
+	in = R_RotateVector3(in, r->state.rotation);
 
 	// // Camera Transform
 	// vec3_t cameraRotation = neg3(__rCamera.rotation);
@@ -322,16 +316,24 @@ vec3_t R_WorldRotation(vec3_t in)
 
 vec4_t R_ApplyProjection(vec3_t in)
 {
+	renderer_t* r = GetRenderer();
 	vec4_t out;
 
-	switch (__rProjectionType) {
-		case R_PERSPECTIVE:
-			out = R_PerspectiveTransform(in);
-			break;
-		default:
-			out.xyz = in;
-			out.w = 1;
-			break;
+	// switch (__rProjectionType) {
+	// 	case R_PERSPECTIVE:
+	// 		out = R_PerspectiveTransform(in);
+	// 		break;
+	// 	default:
+	// 		out.xyz = in;
+	// 		out.w = 1;
+	// 		break;
+	// }
+
+	if (R_IsEnabled(R_PERSPECTIVE_PROJECTION)) {
+		out = R_PerspectiveTransform(in, r->state.perspectiveFactors);
+	} else {
+		out.xyz = in;
+		out.w = 1;
 	}
 
 	return out;
@@ -339,26 +341,34 @@ vec4_t R_ApplyProjection(vec3_t in)
 
 vertex_t R_TransformAndProject(mvertex_t in) // NOTE: This doesn't rotate normals
 {
+	renderer_t* r = GetRenderer();
+
 	// World Transform
-	in.pos = R_RotateVector3(in.pos, __rRotation);
-	in.pos = mul3(in.pos, __rScale);
-	in.pos = add3(in.pos, __rTranslation);
+	in.pos = R_RotateVector3(in.pos, r->state.rotation);
+	in.pos = mul3(in.pos, r->state.scale);
+	in.pos = add3(in.pos, r->state.translation);
 
 	// Camera Transform
-	vec3_t cameraTranslation = neg3(__rCamera.pos);
-	vec3_t cameraRotation = neg3(__rCamera.rotation);
+	vec3_t cameraTranslation = neg3(r->state.camera.pos);
+	vec3_t cameraRotation = neg3(r->state.camera.rotation);
 	in.pos = add3(in.pos, cameraTranslation);
 	in.pos = R_RotateVector3(in.pos, cameraRotation);
 
 	vertex_t out;
 
-	switch (__rProjectionType) {
-		case R_PERSPECTIVE:
-			out = R_PerspectiveTransform__(in);
-			break;
-		default:
-			out = MVertexToVertex(in);
-			break;
+	// switch (__rProjectionType) {
+	// 	case R_PERSPECTIVE:
+	// 		out = R_PerspectiveTransform__(in);
+	// 		break;
+	// 	default:
+	// 		out = MVertexToVertex(in);
+	// 		break;
+	// }
+
+	if (R_IsEnabled(R_PERSPECTIVE_PROJECTION)) {
+		out = R_PerspectiveTransform__(in);
+	} else {
+		out = MVertexToVertex(in);
 	}
 
 	return out;
@@ -378,12 +388,15 @@ bool_t PointBoxIntersection2(vec2_t point, vec2_t boxPos, vec2_t boxSize)
 
 void R_Clear()
 {
+	renderer_t* r = GetRenderer();
 	state_t* state = GetState();
-	sys_zero_memory(state->framebuffer, 320*240*4);
+	sys_zero_memory(r->framebuffer, 320*240*4);
 	// sys_zero_memory(state->depthbuffer, 320*240*sizeof(float));
 	for (int idx=0; idx<320*240; ++idx) {
-		depthbuffer[idx] = 100.0f;
+		r->depthbuffer[idx] = 100.0f;
 	}
+
+	R_ResetTransform();
 }
 
 float TriangleArea(vec2_t v0, vec2_t v1, vec2_t v2)
@@ -395,16 +408,12 @@ float TriangleArea(vec2_t v0, vec2_t v1, vec2_t v2)
 		+ (v0.y-v2.y)*(v0.x+v2.x))
 		* 0.5f;
 
-	// if (result < 0.0f) {
-	// 	return -result;
-	// }
 	return (result);
 }
 
 vec3_t BarycentricCoords(vec2_t coord, vec2_t v0, vec2_t v1, vec2_t v2)
 {
 	float total = TriangleArea(v0, v1, v2);
-	// total = fabs(total);
 
 	if (total < 1.0f) {
 		return vec3f(0.0f);
@@ -415,29 +424,6 @@ vec3_t BarycentricCoords(vec2_t coord, vec2_t v0, vec2_t v1, vec2_t v2)
 		TriangleArea(coord, v2, v0) / total,
 		TriangleArea(coord, v0, v1) / total,
 	};
-
-	// if (isnan(result.z)) {
-	// 	int x =0;
-	// }
-
-	// if (result.x < 0.0f) {
-	// 	result.x = 0.0f;
-	// }
-	// if (result.x >= 1.0f) {
-	// 	result.x = 0.999f;
-	// }
-	// if (result.y < 0.0f) {
-	// 	result.y = 0.0f;
-	// }
-	// if (result.y >= 1.0f) {
-	// 	result.y = 0.999f;
-	// }
-	// if (result.z < 0.0f) {
-	// 	result.z = 0.0f;
-	// }
-	// if (result.z >= 1.0f) {
-	// 	result.z = 0.999f;
-	// }
 
 	return result;
 }
@@ -502,40 +488,44 @@ vec4_t ClipSpaceToFramebufferSpace(vec4_t v)
 
 void R_BlitPixel(int x, int y, color_t color)
 {
+	renderer_t* rdr = GetRenderer();
+
 	vidrect_t res = {0, 0, 320, 240};
 	if (x >= 0 && x < res.w && y >= 0 && y < res.h) {
-		framebuffer[y*res.w + x] = color;
+		rdr->framebuffer[y*res.w + x] = color;
 	}
 }
 
 void R_BlitPixelWithDepth(int x, int y, color_t color, float depth)
 {
+	renderer_t* rdr = GetRenderer();
+
 	vidrect_t res = {0, 0, 320, 240};
 	if (x >= 0 && x < res.w && y >= 0 && y < res.h) {
 		if (R_IsEnabled(R_DEPTHBUFFER)) {
-			if (depthbuffer[y*res.w + x] < depth) {
+			if (rdr->depthbuffer[y*res.w + x] < depth) {
 				return;
 			}
-			depthbuffer[y*res.w + x] = depth;
+			rdr->depthbuffer[y*res.w + x] = depth;
 		}
 
-		framebuffer[y*res.w + x] = color;
+		rdr->framebuffer[y*res.w + x] = color;
 	}
 }
 
 /*
 	The Rasterize functions take NDCs
 */
-void R_RasterizePoint(vec3_t pos, color_t color)
+void R_RasterizePoint(vec4_t pos, color_t color)
 {
 	vidrect_t res = {0, 0, 320, 240};
 
-	vec4_t coords = ClipSpaceToFramebufferSpace(vec4f3(pos, 1));
+	vec4_t coords = ClipSpaceToFramebufferSpace(pos);
 	int x = coords.x;
 	int y = coords.y;
 
 	if (x >= res.x && x < res.w && y >= res.y && y < res.h) {
-		R_BlitPixel(coords.x, coords.y, color);
+		R_BlitPixelWithDepth(coords.x, coords.y, color, coords.w);
 	}
 }
 
@@ -543,8 +533,9 @@ void R_RasterizeLine(vec4_t v0, vec4_t v1, color_t color)
 {
 	vidrect_t res = {0, 0, 320, 240};
 
-	v0 = ClipSpaceToFramebufferSpace(v0);
-	v1 = ClipSpaceToFramebufferSpace(v1);
+	// v0 = ClipSpaceToFramebufferSpace(v0);
+	// v1 = ClipSpaceToFramebufferSpace(v1);
+
 	// int x0 = coords0.x;
 	// int y0 = coords0.y;
 	// int x1 = coords1.x;
@@ -674,10 +665,6 @@ vec3_t R_LightVertex(mvertex_t v)
 	// float sunLight = max(dot3(v.normal, sunDir), 0.0f);
 	// return vec3f(1);
 
-	if (!__rLightingEnabled) {
-		return vec3f(1);
-	}
-
 	state_t* state = GetState();
 
 	float ambient = 0.1f;
@@ -723,7 +710,7 @@ void R_DrawPoint(vec3_t in, color_t color)
 	v.xyz = div3(v.xyz, vec3f(v.w));
 
 	if (v.w > 0.0f) {
-		R_RasterizePoint(v.xyz, color);
+		R_RasterizePoint(v, color);
 	}
 }
 
@@ -775,18 +762,22 @@ void R_DrawLine(vec3_t in0, vec3_t in1, color_t color)
 
 void R_DrawLineQuad(vec3_t pos, vec3_t size)
 {
+	renderer_t* rdr = GetRenderer();
+
 	vec3_t p0 = pos;
 	vec3_t p1 = vec3(pos.x+size.x, pos.y, 0);
 	vec3_t p2 = vec3(pos.x+size.x, pos.y+size.y, 0);
 	vec3_t p3 = vec3(pos.x, pos.y+size.y, 0);
-	R_DrawLine(p0, p1, GetRenderer()->color);
-	R_DrawLine(p1, p2, GetRenderer()->color);
-	R_DrawLine(p2, p3, GetRenderer()->color);
-	R_DrawLine(p3, p0, GetRenderer()->color);
+	R_DrawLine(p0, p1, rdr->state.color);
+	R_DrawLine(p1, p2, rdr->state.color);
+	R_DrawLine(p2, p3, rdr->state.color);
+	R_DrawLine(p3, p0, rdr->state.color);
 }
 
 void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 {
+	renderer_t* rdr = GetRenderer();
+
 	// vertex_t v0 = MVertexToVertex(in0);
 	// vertex_t v1 = MVertexToVertex(in1);
 	// vertex_t v2 = MVertexToVertex(in2);
@@ -827,9 +818,11 @@ void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 	// Lighting
 	// Gouraud shading
 	// Do the lighting before the camera transformations, everything in world space
-	in0.color = mul3(in0.color, R_LightVertex(in0));
-	in1.color = mul3(in1.color, R_LightVertex(in1));
-	in2.color = mul3(in2.color, R_LightVertex(in2));
+	if (R_IsEnabled(R_LIGHTING)) {	
+		in0.color = mul3(in0.color, R_LightVertex(in0));
+		in1.color = mul3(in1.color, R_LightVertex(in1));
+		in2.color = mul3(in2.color, R_LightVertex(in2));
+	}
 
 	// Camera Transform
 	// vec3_t cameraTranslation = neg3(__rCamera.pos);
@@ -860,17 +853,14 @@ void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 	vertex_t v1;
 	vertex_t v2;
 
-	switch (__rProjectionType) {
-		case R_PERSPECTIVE:
-			v0 = R_PerspectiveTransform__(in0);
-			v1 = R_PerspectiveTransform__(in1);
-			v2 = R_PerspectiveTransform__(in2);
-			break;
-		default:
-			v0 = MVertexToVertex(in0);
-			v1 = MVertexToVertex(in1);
-			v2 = MVertexToVertex(in2);
-			break;
+	if (R_IsEnabled(R_PERSPECTIVE_PROJECTION)) {
+		v0 = R_PerspectiveTransform__(in0);
+		v1 = R_PerspectiveTransform__(in1);
+		v2 = R_PerspectiveTransform__(in2);
+	} else {
+		v0 = MVertexToVertex(in0);
+		v1 = MVertexToVertex(in1);
+		v2 = MVertexToVertex(in2);
 	}
 
 	// float isBackface = TriangleArea(in0.pos.xy, in1.pos.xy, in2.pos.xy) <= 0.0f;
@@ -898,10 +888,10 @@ void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 		vertex_t t1 = poly.vertices[vi+1];
 		vertex_t t2 = poly.vertices[vi+2];
 
-		if (__rScanlineRasterization) {
+		if (rdr->scanlineRasterization) {
 			R_RasterizeScanlineTriangle(t0, t1, t2, color);
 		} else {
-			R_RasterizeBBoxTriangle(t0, t1, t2, color);
+			R_RasterizeTriangle(t0, t1, t2, color);
 		}
 	}
 
@@ -990,6 +980,8 @@ void R_DrawQuads(mvertex_t* verts, int count, color_t color)
 
 void R_DrawModel(model_t model, color_t color)
 {
+	renderer_t* rdr = GetRenderer();
+
 	for (int mi=0; mi<model.meshCount; ++mi) {
 		// R_Texture(NULL);
 		if (model.meshes[mi].texture.texels) {
@@ -997,7 +989,12 @@ void R_DrawModel(model_t model, color_t color)
 		} else {
 			R_Texture(NULL);
 		}
-		R_DrawTriangles(model.meshes[mi].vertices, model.meshes[mi].vertexCount, color);
+
+		if (rdr->deferredRendering) {
+			R_Drawcall(R_TRIANGLES, model.meshes[mi].vertices, model.meshes[mi].vertexCount, 0, 0);
+		} else {
+			R_DrawTriangles(model.meshes[mi].vertices, model.meshes[mi].vertexCount, color);
+		}
 	}
 }
 
@@ -1047,6 +1044,8 @@ void RenderTestScene()
 	// 	}
 	// }
 
+	renderer_t* rdr = GetRenderer();
+
 	if (!testTexture.texels) {
 		testTexture = R_LoadTexture("assets/metal2.bmp");
 	}
@@ -1057,7 +1056,7 @@ void RenderTestScene()
 
 	for (int y=0; y<32; ++y) {
 		for (int x=0; x<32; ++x) {
-			framebuffer[(240-10-y) * 320 + (10+x)] = testTexture.texels[y*32+x];
+			rdr->framebuffer[(240-10-y) * 320 + (10+x)] = testTexture.texels[y*32+x];
 		}
 	}
 
@@ -1066,7 +1065,7 @@ void RenderTestScene()
 		int r = rand() & 0xFF;
 		int g = rand() & 0xFF;
 		int b = rand() & 0xFF;
-		framebuffer[i] = (0xFF<<24) | (r<<16) | (g<<8) | (b<<0);
+		rdr->framebuffer[i] = (0xFF<<24) | (r<<16) | (g<<8) | (b<<0);
 		++i;
 		i %= (320*240);
 	// }
@@ -1168,6 +1167,151 @@ void RenderTestWallPanel()
 {
 	state_t* state = GetState();
 
+	R_Texture(&testTexture);
+
+	static float x = 0.0f;
+	x += state->deltaTime * 1.0f;
+
+	mvertex_t verts2[] = {
+		{vec3(-0.5f, -0.5f, +0.5f), .texcoord=vec2(0, 0), /*.color=vec3(1, 0, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
+		{vec3(+0.5f, -0.5f, +0.5f), .texcoord=vec2(1, 0), /*.color=vec3(0, 1, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
+		{vec3(+0.5f, +0.5f, +0.5f), .texcoord=vec2(1, 1), /*.color=vec3(0, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
+		{vec3(-0.5f, +0.5f, +0.5f), .texcoord=vec2(0, 1), /*.color=vec3(1, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
+
+		{vec3(+0.5f, -0.5f, +0.5f), .texcoord=vec2(0, 0), /*.color=vec3(1, 0, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
+		{vec3(+0.5f, -0.5f, -0.5f), .texcoord=vec2(1, 0), /*.color=vec3(0, 1, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
+		{vec3(+0.5f, +0.5f, -0.5f), .texcoord=vec2(1, 1), /*.color=vec3(0, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
+		{vec3(+0.5f, +0.5f, +0.5f), .texcoord=vec2(0, 1), /*.color=vec3(1, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
+
+		{vec3(-0.5f, -0.5f, -0.5f), .texcoord=vec2(0, 0), /*.color=vec3(1, 0, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
+		{vec3(-0.5f, -0.5f, +0.5f), .texcoord=vec2(1, 0), /*.color=vec3(0, 1, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
+		{vec3(-0.5f, +0.5f, +0.5f), .texcoord=vec2(1, 1), /*.color=vec3(0, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
+		{vec3(-0.5f, +0.5f, -0.5f), .texcoord=vec2(0, 1), /*.color=vec3(1, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
+	};
+
+	// R_Projection(R_PERSPECTIVE);
+	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
+
+	R_SetTranslation(vec3(4.5f, 4.5f, 0.0f));
+	R_SetRotation(vec3(0, 0, x));
+	// R_SetRotation(vec3(0, -0.5, 0));
+	R_SetScale(vec3f(1));
+	R_DrawQuads(verts2, 12, 0xFFAA88);
+
+	R_DrawModel(wallModel, 0xFFFFFF);
+
+	// R_SetTranslation(vec3(32.0f, 4.0f, 0.0f));
+	// asset_t* wallCorner = GetAsset("wall_corner.glb");
+	// if (wallCorner) {
+	// 	R_DrawModel(wallCorner->model, 0xFFFFFF);
+	// }
+}
+
+void Render3DModelTestScene()
+{
+	state_t* state = GetState();
+
+	static double prevTime;
+	double time = time_get_ms();
+	float delta = clamp((time - prevTime) / 1000.0f, 0, 0.5f);
+	prevTime = time;
+
+	R_SetCamera(vec3(32, 0, 1), vec3(0, 0, 0));
+	
+	RenderTestWallPanel();
+	
+
+	// {
+	// 	R_SetTranslation(vec3(0.0f, 0.0, -0.7f));
+		// R_SetRotation(vec3(0, 0.0f + sinf(x)*0.2f, 0));
+	// 	R_DrawQuads(verts2, 4, 0xFF8888);
+	// }
+
+	// R_DrawLineTriangles(state->cryoMesh.vertices, state->cryoMesh.vertexCount, 0xFF8888);
+	// R_DrawModel(state->testboxModel, 0xFF8888);
+	// R_DrawModel(state->cryoModel, 0xFF8888);
+	// R_DrawModel(state->corridorDefaultModel, 0xFF8888);
+
+	// R_DrawModel(wallModel, 0xFF8888);
+	// R_DrawModel(floorModel, 0xFF8888);
+	
+}
+
+void R_DrawRoomPortals(room_t* room);
+
+void R_DrawRoom(room_t* room)
+{
+	R_Disable(R_LIGHTING);
+	for (int y=0; y<room->size.y; ++y) {
+		for (int x=0; x<room->size.x; ++x) {
+			tile_t tile = room->tiles[y*room->size.x + x];
+			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
+
+			if (tile.flags & TILE_WALL_LIGHT) {
+				// R_SetRotation(vec3(-1.0f, 0, tile.rotation));
+				// R_SetTranslation(vec3(wx, wy - 0.3f, 0.5f + 1.9f));
+
+				color_t lightColor = 0xFFAA88;
+				float rotation = PI/4 * tile.rotation;
+				tilePos = add3(tilePos, vec3(0.5f, 0.5f, 0));
+
+				R_SetTranslation(tilePos);
+				R_SetRotation(vec3(0.0f, 0, rotation));
+				R_DrawModel(wallLightModel, 0xFFFFFF);
+
+				vec3_t lightOffset = vec3(0.0f, -0.3f, 2.4f);
+				lightOffset = R_RotateVec3Z(lightOffset, rotation);
+				R_Light(add3(vec3(tilePos.x, tilePos.y, 0), lightOffset), lightColor, 1.5f /*1.0f + (sinf(time*2)*0.5f)*/);
+
+				// R_SetTranslation(vec3f(0));
+				// R_SetRotation(vec3f(0));
+				// R_DrawPoint(add3(vec3(tilePos.x, tilePos.y, 0), lightOffset), 0xFF0000);
+			}
+		}
+	}
+	R_Enable(R_LIGHTING);
+
+	// R_ResetTransform();
+
+	for (int y=0; y<room->size.y; ++y) {
+		for (int x=0; x<room->size.x; ++x) {
+			tile_t tile = room->tiles[y*room->size.x + x];
+			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
+
+			R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
+
+			if (tile.type == TILE_FLOOR) {
+				R_SetRotation(vec3(0, 0, 0));
+				R_DrawModel(floorModel, 0xFFFFFF);
+
+				R_SetRotation(vec3(PI, 0, 0));
+				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 2.6f)));
+				R_DrawModel(floorModel, 0xFFFFFF);
+			}
+
+			if (tile.type == TILE_WALL) {
+				R_SetRotation(vec3(0, 0, PI/4 * tile.rotation));
+				R_DrawModel(wallModel, 0xFFFFFF);
+			}
+
+			if (tile.type == TILE_WALL_CORNER) {
+				R_SetRotation(vec3(0, 0, PI/4 * tile.rotation));
+				R_DrawModel(cornerModel, 0xFFFFFF);
+			}
+		}
+	}
+}
+
+void R_DrawRoomPortals(room_t* room)
+{
+	for (int i=0; i<room->portalCount; ++i) {
+		portal_t* portal = room->portals + i;
+		R_DrawRoom(portal->room);
+	}
+}
+
+void GenTempModels()
+{
 	if (!wallModel.meshes) {
 		// Assume all those static models need to be generated
 		vec3_t p0 = vec3(0, 0, 0);
@@ -1297,131 +1441,6 @@ void RenderTestWallPanel()
 	if (!testTexture.texels) {
 		testTexture = R_LoadTexture("assets/metal2.bmp");
 	}
-
-	R_Texture(&testTexture);
-
-	static float x = 0.0f;
-	x += state->deltaTime * 1.0f;
-
-	mvertex_t verts2[] = {
-		{vec3(-0.5f, -0.5f, +0.5f), .texcoord=vec2(0, 0), /*.color=vec3(1, 0, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
-		{vec3(+0.5f, -0.5f, +0.5f), .texcoord=vec2(1, 0), /*.color=vec3(0, 1, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
-		{vec3(+0.5f, +0.5f, +0.5f), .texcoord=vec2(1, 1), /*.color=vec3(0, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
-		{vec3(-0.5f, +0.5f, +0.5f), .texcoord=vec2(0, 1), /*.color=vec3(1, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(0, 0, 1)},
-
-		{vec3(+0.5f, -0.5f, +0.5f), .texcoord=vec2(0, 0), /*.color=vec3(1, 0, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
-		{vec3(+0.5f, -0.5f, -0.5f), .texcoord=vec2(1, 0), /*.color=vec3(0, 1, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
-		{vec3(+0.5f, +0.5f, -0.5f), .texcoord=vec2(1, 1), /*.color=vec3(0, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
-		{vec3(+0.5f, +0.5f, +0.5f), .texcoord=vec2(0, 1), /*.color=vec3(1, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(1, 0, 0)},
-
-		{vec3(-0.5f, -0.5f, -0.5f), .texcoord=vec2(0, 0), /*.color=vec3(1, 0, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
-		{vec3(-0.5f, -0.5f, +0.5f), .texcoord=vec2(1, 0), /*.color=vec3(0, 1, 0)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
-		{vec3(-0.5f, +0.5f, +0.5f), .texcoord=vec2(1, 1), /*.color=vec3(0, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
-		{vec3(-0.5f, +0.5f, -0.5f), .texcoord=vec2(0, 1), /*.color=vec3(1, 0, 1)},*/ .color=vec3(1, 1, 1), .normal=vec3(-1, 0, 0)},
-	};
-
-	// R_Projection(R_PERSPECTIVE);
-	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
-
-	R_SetTranslation(vec3(4.5f, 4.5f, 0.0f));
-	R_SetRotation(vec3(sinf(x), 0, x));
-	// R_SetRotation(vec3(0, -0.5, 0));
-	R_SetScale(vec3f(1));
-	R_DrawQuads(verts2, 12, 0xFFAA88);
-
-	R_DrawModel(wallModel, 0xFFFFFF);
-
-	// R_SetTranslation(vec3(32.0f, 4.0f, 0.0f));
-	// asset_t* wallCorner = GetAsset("wall_corner.glb");
-	// if (wallCorner) {
-	// 	R_DrawModel(wallCorner->model, 0xFFFFFF);
-	// }
-}
-
-void Render3DModelTestScene()
-{
-	state_t* state = GetState();
-
-	static double prevTime;
-	double time = time_get_ms();
-	float delta = clamp((time - prevTime) / 1000.0f, 0, 0.5f);
-	prevTime = time;
-
-	R_SetCamera(vec3(32, 0, 1), vec3(0, 0, 0));
-	
-	RenderTestWallPanel();
-	
-
-	// {
-	// 	R_SetTranslation(vec3(0.0f, 0.0, -0.7f));
-		// R_SetRotation(vec3(0, 0.0f + sinf(x)*0.2f, 0));
-	// 	R_DrawQuads(verts2, 4, 0xFF8888);
-	// }
-
-	// R_DrawLineTriangles(state->cryoMesh.vertices, state->cryoMesh.vertexCount, 0xFF8888);
-	// R_DrawModel(state->testboxModel, 0xFF8888);
-	// R_DrawModel(state->cryoModel, 0xFF8888);
-	// R_DrawModel(state->corridorDefaultModel, 0xFF8888);
-
-	// R_DrawModel(wallModel, 0xFF8888);
-	// R_DrawModel(floorModel, 0xFF8888);
-	
-}
-
-void R_DrawRoomPortals(room_t* room);
-
-void R_DrawRoom(room_t* room)
-{
-	R_EnableLighting(FALSE);
-	for (int y=0; y<room->size.y; ++y) {
-		for (int x=0; x<room->size.x; ++x) {
-			tile_t tile = room->tiles[y*room->size.x + x];
-			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
-
-			if (tile.flags & TILE_WALL_LIGHT) {
-				// R_SetRotation(vec3(-1.0f, 0, tile.rotation));
-				// R_SetTranslation(vec3(wx, wy - 0.3f, 0.5f + 1.9f));
-
-				color_t lightColor = 0xFFAA88;
-
-				R_SetRotation(vec3(0.0f, 0, tile.rotation));
-				R_SetTranslation(vec3(tilePos.x, tilePos.y, 0));
-				R_DrawModel(wallLightModel, 0xFFFFFF);
-
-				vec3_t lightOffset = vec3(0, -0.3f, 2.4f);
-				lightOffset = R_RotateVec3Z(lightOffset, tile.rotation);
-				R_Light(add3(vec3(tilePos.x, tilePos.y, 0), lightOffset), lightColor, 1.5f /*1.0f + (sinf(time*2)*0.5f)*/);
-			}
-		}
-	}
-	R_EnableLighting(TRUE);
-
-	// R_ResetTransform();
-
-	for (int y=0; y<room->size.y; ++y) {
-		for (int x=0; x<room->size.x; ++x) {
-			tile_t tile = room->tiles[y*room->size.x + x];
-			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
-
-			if (tile.type == TILE_FLOOR) {
-				R_SetRotation(vec3(0, 0, 0));
-				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
-				R_DrawModel(floorModel, 0xFFFFFF);
-
-				R_SetRotation(vec3(PI, 0, 0));
-				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 2.6f)));
-				R_DrawModel(floorModel, 0xFFFFFF);
-			}
-		}
-	}
-}
-
-void R_DrawRoomPortals(room_t* room)
-{
-	for (int i=0; i<room->portalCount; ++i) {
-		portal_t* portal = room->portals + i;
-		R_DrawRoom(portal->room);
-	}
 }
 
 void RenderWorld()
@@ -1456,9 +1475,13 @@ void RenderWorld()
 	// }
 
 	// R_EnableLighting(TRUE);
+
+	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
 	R_Enable(R_DEPTHBUFFER);
 
-	RenderTestWallPanel();
+	GenTempModels();
+
+	// RenderTestWallPanel();
 
 	// R_SetTranslation(vec3(0, -0.5f, -2));
 	// R_SetTranslation(vec3(0.0f, -0.5f, -1.5f - (sinf(x) * 0.5f)));
@@ -1592,19 +1615,19 @@ void RenderWorld()
 	// Assume the first room is the right one FOR NOW
 	assert(state->level->roomCount);
 	room_t* room = state->currentRoom;
+	if (!room && state->level->roomCount) {
+		room = state->level->rooms;
+	}
 
-	if (state->currentRoom) {
+	if (room) {
 		R_DrawRoom(room);
 		R_DrawRoomPortals(room);
 
-		R_ResetTransform();
-		// print("depthbuffer %i \n", R_IsEnabled(R_DEPTHBUFFER));
-		R_Disable(R_DEPTHBUFFER);
-
-		vec3_t pos = vec3f2(point_to_vec2(state->currentRoom->worldOffset), 0);
-		// pos = sub3(pos, vec3(0.5f, 0.5f, 0));
-		vec3_t size = vec3f2(point_to_vec2(state->currentRoom->size), 0);
-		R_DrawLineQuad(pos, size);
+		// R_ResetTransform();
+		// R_Disable(R_DEPTHBUFFER);
+		// vec3_t pos = vec3f2(point_to_vec2(room->worldOffset), 0);
+		// vec3_t size = vec3f2(point_to_vec2(room->size), 0);
+		// R_DrawLineQuad(pos, size);
 	}
 
 	// Lights debug
@@ -1615,27 +1638,83 @@ void RenderWorld()
 	// }
 }
 
-void R_RenderFrame()
+void SimpleModelTest()
+{
+	game_t* game = &GetState()->game;
+
+	R_SetCamera(vec3(game->playerPos.x, game->playerPos.y, game->playerPos.z + 1.5f), vec3(game->playerRotation.x, game->playerRotation.y, game->playerRotation.z));
+	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
+	R_Enable(R_DEPTHBUFFER);
+	GenTempModels();
+
+	R_Disable(R_LIGHTING);
+	R_SetTranslation(vec3f(0));
+	R_SetRotation(vec3f(0));
+	R_DrawModel(floorModel, 0xFFFFFF);
+}
+
+void R_StartFrame()
 {
 	state_t* state = GetState();
-	renderer.resolution = (vidrect_t){0, 0, 320, 240};
+	clear_allocator(&state->renderer.vertexMemory);
+	
+	state->renderer.drawcallCount = 0;
+	state->renderer.deferredRendering = TRUE;
+	state->lightCount = 0;
 
 	R_Clear();
 	R_Color(0xFFFFFF);
+}
 
-	state->lightCount = 0;
-
-	R_EnableLighting(FALSE);
+void R_RenderFrame()
+{
+	R_Disable(R_LIGHTING);
 
 	R_SetCamera(vec3(0, 0, 0), vec3(0, 0, 0));
 	// RenderTestScene();
 	// Render3DTestScene();
 	// Render3DModelTestScene();
+	// SimpleModelTest();
 	RenderWorld();
 
-	R_BlitFont(vec2(10, renderer.resolution.h - 16), strformat("fps %i", state->fps));
-	// R_BlitFont(vec2(10, renderer.resolution.h - 28), strformat("frame time %f", state->frameTime));
+	R_VertexPipeline();
+	R_RasterPipeline();
+
+	renderer_t* rdr = GetRenderer();
+	for (int y=0; y<rdr->cellGrid.h; ++y) {
+		for (int x=0; x<rdr->cellGrid.w; ++x) {
+			vec4_t pos0 = { x*rdr->cellSize.w, y*rdr->cellSize.h, 0, 0 };
+			vec4_t pos1 = { x*rdr->cellSize.w + rdr->cellSize.w - 1, y*rdr->cellSize.h, 0, 0 };
+			vec4_t pos2 = { x*rdr->cellSize.w + rdr->cellSize.w - 1, y*rdr->cellSize.h+rdr->cellSize.h, 0, 0 };
+			vec4_t pos3 = { x*rdr->cellSize.w, y*rdr->cellSize.h+rdr->cellSize.h - 1, 0, 0 };
+			color_t color = 0xFFFFFF;
+			r_cell_t* cell = rdr->cells + (y*rdr->cellGrid.w + x);
+			if (cell->primitiveCount) {
+				color = 0x00FF00;
+				if (cell->primitiveCount > 16) {
+					color = 0x00FFFF;
+				}
+				if (cell->primitiveCount > 24) {
+					color = 0x0055FF;
+				}
+			}
+			// R_RasterizeLine(pos0, pos1, color /*(pos0.x*4) + (250<<8)*/);
+			// R_RasterizeLine(pos1, pos2, color /*(pos0.x*4) + (250<<8)*/);
+			// R_RasterizeLine(pos2, pos3, color /*(pos0.x*4) + (250<<8)*/);
+			// R_RasterizeLine(pos3, pos0, color /*(pos0.x*4) + (250<<8)*/);
+
+			// R_BlitFont(add2(pos0.xy, vec2f(2)), strformat("%i", cell->primitiveCount));
+
+			cell->primitiveCount = 0;
+		}
+	}
+
+	// R_RasterizeLine(vec4(50, 50, 0, 0), vec4(100, 100, 0, 0), 0xFF00FF);
+
+	// R_BlitFont(vec2(10, state->renderer.resolution.h - 16), strformat("fps %i", state->fps));
+	// R_BlitFont(vec2(10, renderer.resolution.h - 28), strformat("player %f, %f", state->game.playerPos.x, state->game.playerPos.y));
 	
 	// R_BlitFont(vec2(10, renderer.resolution.h - 16), "This is a game about being on a spaceship");
 
+	// R_BlitFont(vec2(10, rdr->resolution.h - 16), strformat("cell size %i", sizeof(r_cell_t)));
 }

@@ -28,8 +28,8 @@ typedef enum {
 } tile_type_t;
 typedef struct {
 	tile_type_t type;
+	int8_t rotation;
 	uint32_t flags;
-	float rotation;
 } tile_t;
 
 typedef struct room_t room_t;

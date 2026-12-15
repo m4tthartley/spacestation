@@ -1,0 +1,76 @@
+
+# Benchmark room before moving to deferred render queue
+
+Renderer profile: avg 25.451, low 25.253, high 30.23
+Renderer profile: avg 25.485, low 24.678, high 28.452
+Renderer profile: avg 25.419, low 24.469, high 30.472
+Renderer profile: avg 25.419, low 24.469, high 30.472
+Renderer profile: avg 25.481, low 24.624, high 30.316
+
+
+# Looking at the outside of the benchmark room, geometry is not filling
+# the screen and this kinda proves that it's fill rate bound
+
+Renderer profile: avg 14.755, low 10.884, high 20.547, samples 1000
+
+
+# Benchmark room after deferring drawcalls without raster cells, no texturing
+
+Renderer profile: avg 25.324, low 24.305, high 30.816, samples 836
+Renderer profile: avg 25.288, low 24.455, high 30.611, samples 1000
+
+
+# Benchmark room after deferring drawcalls without raster cells, with texturing
+
+Renderer profile: avg 25.313, low 24.411, high 34.652, samples 1000
+Renderer profile: avg 25.383, low 24.478, high 30.166, samples 1000
+Renderer profile: avg 25.449, low 24.447, high 36.458, samples 1000
+
+
+# Benchmark room after full deferring with framebuffer cells
+
+Renderer profile: avg 25.808, low 24.857, high 33.9, samples 1000
+Renderer profile: avg 25.662, low 24.884, high 31.671, samples 1000
+Renderer profile: avg 25.668, low 24.755, high 34.176, samples 1000
+
+
+# After culling extra cells using triangle intersection
+
+--- Renderer profile: avg 32.227, low 28.661, high 44.348, samples 1000
+--- Renderer profile: avg 32.908, low 26.711, high 40.623, samples 1000
+--- Disabled again: Renderer profile: avg 36.171, low 32.46, high 40.993, samples 1000
+--- Renderer profile: avg 32.298, low 26.818, high 36.853, samples 1000
+--- Renderer profile: avg 35.986, low 32.286, high 40.389, samples 1000
+
+Renderer profile: avg 24.753, low 23.988, high 30.403, samples 1000
+Renderer profile: avg 24.135, low 23.01, high 25.381, samples 1000
+Renderer profile: avg 24.045, low 22.963, high 25.191, samples 1000
+Renderer profile: avg 24.08, low 23.0, high 25.214, samples 1000
+Renderer profile: avg 24.082, low 23.016, high 25.262, samples 1000
+Renderer profile: avg 24.177, low 23.067, high 25.254, samples 1000
+Renderer profile: avg 24.123, low 22.979, high 34.898, samples 1000
+Renderer profile: avg 24.303, low 23.068, high 34.371, samples 1000
+
+
+# After rewriting tile testing code to simple edge testing
+
+Renderer profile: avg 24.097, low 22.505, high 25.25, samples 1000
+Renderer profile: avg 24.09, low 22.51, high 25.583, samples 1000
+Renderer profile: avg 24.103, low 22.506, high 25.673, samples 1000
+
+
+# Backface fixes
+Renderer profile: avg 24.195, low 22.603, high 38.975, samples 1000
+Renderer profile: avg 24.088, low 22.534, high 25.086, samples 1000
+
+# After increasing size of primitive bin per tile (doesn't seem to affect performance)
+Renderer profile: avg 24.124, low 22.539, high 32.526, samples 1000
+Renderer profile: avg 24.16, low 22.544, high 25.593, samples 1000
+
+# After removing clipped vertices allocation
+Renderer profile: avg 24.043, low 22.514, high 25.861, samples 1000
+Renderer profile: avg 24.0, low 22.48, high 25.014, samples 1000
+
+# Trying out linked list for tile primitives (reverted afterwards)
+Renderer profile: avg 24.525, low 22.811, high 31.62, samples 1000
+Renderer profile: avg 24.44, low 22.798, high 28.818, samples 1000

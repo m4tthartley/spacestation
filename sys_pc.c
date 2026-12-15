@@ -346,11 +346,11 @@ void LoadLevel()
 			}
 		}
 
-		if (levelSpawnBitmap.texels[index] == 0xFFFFFFFF) {
-			if (game->playerPos.x == 0.0f && game->playerPos.y == 0.0f) {
-				game->playerPos = vec3(x, y, 0);
-			}
-		}
+		// if (levelSpawnBitmap.texels[index] == 0xFFFFFFFF) {
+		// 	if (game->playerPos.x == 0.0f && game->playerPos.y == 0.0f) {
+		// 		game->playerPos = vec3(x, y, 0);
+		// 	}
+		// }
 
 		if (levelLightsBitmap.texels[index] == 0xFF00FF00) {
 			state->tiles[index].flags |= TILE_WALL_LIGHT;
@@ -413,10 +413,39 @@ void LoadLevel()
 	print("Level loaded \n");
 }
 
+int HighestCommonFactor(int a, int b)
+{
+	if (!b) {
+		return a;
+	}
+
+	return HighestCommonFactor(b, a % b);
+}
+
+void Common8xFactors(int a, int b)
+{
+	int n = 8;
+	int smallest = smin(a, b);
+
+	print("8x factors of %ix%i:", a, b);
+
+	while (n <= smallest/2) {
+		if (a%n==0 && b%n==0 && n%8==0) {
+			print("  %i", n);
+		}
+		++n;
+	}
+
+	print("\n");
+}
+
 void Init(state_t* state)
 {
+	renderer_t* rdr = GetRenderer();
+
 	state->assetArena = virtual_heap_allocator(MB(100), MB(1));
 	// state->levelArena = virtual_bump_allocator(MB(100), MB(1));
+	state->renderer.vertexMemory = virtual_heap_allocator(MB(10), 0);
 
 	LoadAssets();
 
@@ -430,31 +459,59 @@ void Init(state_t* state)
 
 	LoadLevel();
 	state->level = GenerateLevel();
+	// state->game.playerPos.xy = add2(point_to_vec2(state->level->spawn), vec2f(0.5f));
 	// state->game.playerPos = vec3f(0);
-	state->game.playerPos.xy = add2(point_to_vec2(state->level->spawn), vec2f(0.5f));
+	// if (state->game.playerPos.x == 0 && state->game.playerPos.x == 0) {
+		
+	// }
+
+	// TODO: This will need to be set when the user changes resolution
+	// unsure yet if any resolution will be allow or just curated 
+	// list of retro resolutions
+	state->renderer.resolution = (vidrect_t){0, 0, 320, 240};
+	state->renderer.cellSize = (vidrect_t){0, 0, 20, 20};
+	state->renderer.cellGrid = (vidrect_t){ 0, 0, rdr->resolution.w / rdr->cellSize.w, rdr->resolution.h / rdr->cellSize.h };
+	assert(state->renderer.resolution.w % state->renderer.cellSize.w == 0);
+	assert(state->renderer.resolution.h % state->renderer.cellSize.h == 0);
+	// state->renderer.primitivesPerCell = 16;
+
+	Common8xFactors(320, 240);
+	Common8xFactors(1920, 1080);
+	Common8xFactors(640, 480);
+	Common8xFactors(720, 480);
+
+	rdr->framebuffer = sys_alloc_memory(320*240*sizeof(color_t));
+	rdr->depthbuffer = sys_alloc_memory(320*240*sizeof(float));
+	rdr->cells = sys_alloc_memory(sizeof(r_cell_t) * state->renderer.cellGrid.w * state->renderer.cellGrid.h);
+	for (int cy=0; cy<rdr->cellGrid.h; ++cy) {
+		for (int cx=0; cx<rdr->cellGrid.w; ++cx) {
+			rdr->cells[cy*rdr->cellGrid.w + cx] = (r_cell_t){
+				.rect = (vidrect_t){
+					cx * rdr->cellSize.w,
+					cy * rdr->cellSize.h,
+					cx * rdr->cellSize.w + rdr->cellSize.w,
+					cy * rdr->cellSize.h + rdr->cellSize.h,
+				}
+			};
+		}
+	}
 
 	state->window = vid_init_window("Linux Window", 320*4, 240*4, 0);
-
 	vid_init_opengl(&state->window);
-
-	state->framebuffer = sys_alloc_memory(320*240*sizeof(color_t));
-	state->depthbuffer = sys_alloc_memory(320*240*sizeof(float));
 
 	// GLuint colorBufferTex;
 	glGenTextures(1, &state->framebufferTex);
 	glBindTexture(GL_TEXTURE_2D, state->framebufferTex);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->framebuffer);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
 }
 
 void Update(state_t* state)
 {
-	double beginFrameTime = time_get_ms();
-
 	__state = state;
-	framebuffer = state->framebuffer;
-	depthbuffer = state->depthbuffer;
+	// framebuffer = state->framebuffer;
+	// depthbuffer = state->depthbuffer;
 	window_t* vid = &state->window;
 	game_t* game = &state->game;
 
@@ -477,50 +534,64 @@ void Update(state_t* state)
 		state->fpsCounter = 0;
 	}
 
-	// if (vid->keyboard.modifiers.control.down vid_key_down())
+	if (state->reloaded) {
+		state->reloaded = FALSE;
+		state->level = GenerateLevel();
+		state->currentRoom = NULL;
+	}
 	if (vid_key_down(vid, KEY_CONTROL) && vid_key_released(vid, KEY_R)) {
 		// LoadLevel();
 		state->level = GenerateLevel();
-		state->game.playerPos.xy = add2(point_to_vec2(state->level->spawn), vec2f(0.5f));
+		// state->game.playerPos.xy = add2(point_to_vec2(state->level->spawn), vec2f(0.5f));
 	}
 
-	int xMove = 0;
-	int yMove = 0;
-	if (vid_key_down(&state->window, KEY_W)) {
-		yMove += 1;
-	}
-	if (vid_key_down(&state->window, KEY_S)) {
-		yMove -= 1;
-	}
-	if (vid_key_down(&state->window, KEY_A)) {
-		xMove -= 1;
-	}
-	if (vid_key_down(&state->window, KEY_D)) {
-		xMove += 1;
-	}
-	
-	if (xMove || yMove) {
-		float playerSpeed = 3.0f;
-		vec3_t playerVelocity = {xMove, yMove, 0};
-		playerVelocity = normalize3(playerVelocity);
-		playerVelocity = mul3(playerVelocity, vec3f(state->deltaTime * playerSpeed));
-		playerVelocity = R_RotateVec3Z(playerVelocity, game->playerRotation.z);
-		game->playerPos = add3(game->playerPos, playerVelocity);
+	if (vid_key_released(vid, KEY_F9)) {
+		state->benchmarkMovement = !state->benchmarkMovement;
 	}
 
-	if (state->window.mouse.left.pressed) {
-		vid_grab_pointer(&state->window);
-	}
-	if (vid_key_released(&state->window, KEY_ESC)) {
-		vid_release_pointer(&state->window);
-	}
+	if (!state->benchmarkMovement) {
+		int xMove = 0;
+		int yMove = 0;
+		if (vid_key_down(&state->window, KEY_W)) {
+			yMove += 1;
+		}
+		if (vid_key_down(&state->window, KEY_S)) {
+			yMove -= 1;
+		}
+		if (vid_key_down(&state->window, KEY_A)) {
+			xMove -= 1;
+		}
+		if (vid_key_down(&state->window, KEY_D)) {
+			xMove += 1;
+		}
+		
+		if (xMove || yMove) {
+			float playerSpeed = 3.0f;
+			vec3_t playerVelocity = {xMove, yMove, 0};
+			playerVelocity = normalize3(playerVelocity);
+			playerVelocity = mul3(playerVelocity, vec3f(state->deltaTime * playerSpeed));
+			playerVelocity = R_RotateVec3Z(playerVelocity, game->playerRotation.z);
+			game->playerPos = add3(game->playerPos, playerVelocity);
+		}
 
-	if (state->window.pointerGrabbed) {
-		float lookSpeed = 0.15f;
-		state->game.playerRotation.x += state->window.mouse.delta.y * state->deltaTime * lookSpeed;
-		state->game.playerRotation.x = min(state->game.playerRotation.x, PIHALF-0.1f);
-		state->game.playerRotation.x = max(state->game.playerRotation.x, -(PIHALF-0.1f));
-		state->game.playerRotation.z += state->window.mouse.delta.x * state->deltaTime * lookSpeed;
+		if (state->window.mouse.left.pressed) {
+			vid_grab_pointer(&state->window);
+		}
+		if (vid_key_released(&state->window, KEY_ESC)) {
+			vid_release_pointer(&state->window);
+		}
+
+		if (state->window.pointerGrabbed) {
+			float lookSpeed = 0.15f;
+			state->game.playerRotation.x += state->window.mouse.delta.y * state->deltaTime * lookSpeed;
+			state->game.playerRotation.x = min(state->game.playerRotation.x, PIHALF-0.1f);
+			state->game.playerRotation.x = max(state->game.playerRotation.x, -(PIHALF-0.1f));
+			state->game.playerRotation.z += state->window.mouse.delta.x * state->deltaTime * lookSpeed;
+		}
+	} else {
+		game->playerPos = vec3(4.5f + (sinf(state->gameTime)*3.0f), 4.5f, 0);
+		state->game.playerRotation.x = 0;
+		state->game.playerRotation.z = state->gameTime / 2.0f;
 	}
 
 	// state->game.playerRotation.y += state->deltaTime;
@@ -532,10 +603,63 @@ void Update(state_t* state)
 
 	// print("player %f, %f, %f \n", game->playerPos.x, game->playerPos.y, game->playerPos.z);
 
-	R_RenderFrame();
+	double beginFrameTime = time_get_ms();
 	
+	R_StartFrame();
+	R_RenderFrame();
+
+	double endFrameTime = time_get_ms();
+	double frameTime = endFrameTime - beginFrameTime;
+	state->frameTime = frameTime;
+
+	r_profiling_t* profile = &state->rProfiling;
+	// if (vid_key_released(vid, KEY_F8)) {
+	// 	if (profile->active && !profile->processed) {
+
+	// 	} else {
+
+	// 	}
+	// }
+	if (profile->active) {
+		if (profile->sampleCount >= 1000) {
+			// process
+			profile->processed = TRUE;
+			float avg = profile->avg / (float)profile->sampleCount;
+			print("Renderer profile: avg %f, low %f, high %f, samples %i \n", avg, profile->low, profile->high, profile->sampleCount);
+			// profile->active = FALSE;
+			// *profile = (r_profiling_t){0};
+			sys_zero_memory(profile, sizeof(r_profiling_t));
+		} else {
+			profile->avg += frameTime;
+			++profile->sampleCount;
+
+			if (frameTime < profile->low) {
+				profile->low = frameTime;
+			}
+			if (frameTime > profile->high) {
+				profile->high = frameTime;
+			}
+		}
+	} else {
+		if (vid_key_released(vid, KEY_F8)) {
+			// start
+			if (!profile->sampleCount) {
+				print("Starting renderer profile... \n");
+				profile->low = frameTime;
+				profile->high = frameTime;
+				profile->active = TRUE;
+			}
+		}
+	}
+
+	// {
+	// 	vidrect_t res = {1280, 720};
+	// 	int hcf = HighestCommonFactor(res.x, res.y);
+	// 	print("HighestCommonFactor %i \n", hcf);
+	// }
+
 	// for (int idx=0; idx<320*240; ++idx) {
-	// 	framebuffer[idx] = depthbuffer[idx] * 10.0f;
+	// 	state->renderer.framebuffer[idx] = 0xFF00FF;
 	// }
 
 	// glXMakeCurrent(vid->sysDisplay, vid->sysWindow, vid->sysGLContext);
@@ -559,10 +683,6 @@ void Update(state_t* state)
 		++sy;
 	}
 
-	double endFrameTime = time_get_ms();
-	double frameTime = endFrameTime - beginFrameTime;
-	state->frameTime = frameTime;
-
 	int xMargin = (drawableWidth - scaledRes.x) / 2;
 	int yMargin = (drawableHeight - scaledRes.y) / 2;
 	glViewport(xMargin, yMargin, scaledRes.x,  scaledRes.y);
@@ -573,7 +693,7 @@ void Update(state_t* state)
 	glLoadIdentity();
 
 	glBindTexture(GL_TEXTURE_2D, state->framebufferTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->framebuffer);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
 
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
@@ -616,6 +736,8 @@ int main()
 
 			libState = sys_load_lib_sym(lib, "__state");
 			*libState = __state;
+
+			__state->reloaded = TRUE;
 		}
 		UpdateProc(__state);
 	}

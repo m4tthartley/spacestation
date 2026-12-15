@@ -24,19 +24,31 @@ typedef struct {
 } asset_t;
 
 typedef struct {
+	int sampleCount;
+	float avg;
+	float low;
+	float high;
+	bool_t active;
+	bool_t processed;
+} r_profiling_t;
+
+typedef struct {
 	// System
 	window_t window;
+	bool_t reloaded;
 
 	// Memory
 	allocator_t assetArena;
-	allocator_t levelArena;
+	// allocator_t levelArena;
 
 	// Renderer
-	uint32_t* framebuffer;
-	float* depthbuffer;
+	renderer_t renderer;
+	// uint32_t* framebuffer;
+	// float* depthbuffer;
 	GLuint framebufferTex;
 	r_light_t lights[16];
 	int lightCount;
+	r_profiling_t rProfiling;
 
 	// World
 	tile_t tiles[LEVEL_GRID_SIZE*LEVEL_GRID_SIZE];
@@ -66,6 +78,8 @@ typedef struct {
 	float avgFrameTime;
 
 	game_t game;
+
+	bool_t benchmarkMovement;
 } state_t;
 
 

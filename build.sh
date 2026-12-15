@@ -14,13 +14,13 @@ mkdir ./build -p
 
 if [ -z $running ]; then
 	echo "Building executable..."
-	gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game
+	clang sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game
 else
 	echo "Game is currently running"
 fi
 
 echo "Building game library..."
-gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC -O0
+clang sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC -O0
 mv ./build/game.tmp.so ./build/game.so
 
 # ./build/game

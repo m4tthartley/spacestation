@@ -5,22 +5,10 @@
 
 #include <core/core.h>
 
+#include "core/sys.h"
 #include "r_render.h"
+#include "r_clip.h"
 
-
-typedef vec3_t plane_t;
-#define CLIP_SPACE_SCALE 1.0f
-plane_t PLANE_X0 = {+(1.0f/CLIP_SPACE_SCALE), 0, 0};
-plane_t PLANE_X1 = {-(1.0f/CLIP_SPACE_SCALE), 0, 0};
-plane_t PLANE_Y0 = {0, +(1.0f/CLIP_SPACE_SCALE), 0};
-plane_t PLANE_Y1 = {0, -(1.0f/CLIP_SPACE_SCALE), 0};
-plane_t PLANE_Z0 = {0, 0, +1};
-plane_t PLANE_Z1 = {0, 0, -1};
-
-typedef struct {
-	vertex_t vertices[16];
-	int count;
-} polygon_t;
 
 vertex_t LerpVertex(vertex_t a, vertex_t b, float t)
 {
@@ -48,6 +36,11 @@ vertex_t LerpVertex(vertex_t a, vertex_t b, float t)
 float _ClipPlaneDist(vec4_t pos, plane_t plane)
 {
 	return pos.x*plane.x + pos.y*plane.y + pos.z*plane.z + pos.w;
+}
+
+float ClipPlaneDist2D(vec2_t pos, vec3_t plane)
+{
+	return pos.x*plane.x + pos.y*plane.y + plane.z;
 }
 
 polygon_t R_ClipPolygonWithPlane(polygon_t polygon, plane_t plane)
@@ -143,4 +136,145 @@ bool_t R_ClipLine(vec4_t* v0, vec4_t* v1)
 	bool_t r5 = R_ClipLineWithPlane(v0, v1, PLANE_Z1);
 
 	return r0 && r1 && r2 && r3 && r4 && r5;
+}
+
+// vidrect_t R_ClipAndGetBounds(vertex_t* v, vidrect_t rect)
+// {
+// 	vec2_t points[16] = {
+// 		v[0].pos.xy,
+// 		v[1].pos.xy,
+// 		v[2].pos.xy,
+// 	};
+// 	int count = 3;
+
+// 	vec2_t planes[] = {
+// 		{rect.x1, 0},
+// 		{rect.x, 0},
+// 		{0, rect.y1},
+// 		{0, rect.y},
+// 	};
+
+// 	// polygon_t clipped = {0};
+
+// 	for (int p=0; p<4; ++p) {
+// 		for (int vi=0; vi<count; ++vi) {
+// 			vec2_t v0 = points[vi];
+// 			vec2_t v1 = points[(vi+1)%count];
+	
+// 			float d0 = ClipPlaneDist2(v0, planes[p]);
+// 			float d1 = ClipPlaneDist2(v1, planes[p]);
+	
+// 			bool inclip0 = d0 >= 0;
+// 			bool inclip1 = d1 >= 0;
+	
+// 			if (inclip0) {
+// 				points[count++] = v0;
+// 			}
+					
+// 			if (inclip0 != inclip1) {
+// 				float t = d0 / (d0 - d1);
+// 				vec2_t v = lerp2(v0, v1, t);
+// 				points[count++] = v;
+// 			}
+// 		}
+// 	}
+
+// 	rect.x = points[0].x;
+// 	rect.x1 = points[0].x;
+// 	rect.y = points[0].y;
+// 	rect.y1 = points[0].y;
+// 	for (int i=1; i<count; ++i) {
+
+// 	}
+// }
+
+bool_t R_ClipAndGetBounds(vertex_t* v, vidrect_t rect, vidrect_t* out)
+{
+	vec2_t points[16] = {
+		v[0].pos.xy,
+		v[1].pos.xy,
+		v[2].pos.xy,
+	};
+	int count = 3;
+
+	vec3_t planes[] = {
+		{-1, 0, rect.x1},
+		{+1, 0, rect.x},
+		{0, -1, rect.y1},
+		{0, +1, rect.y},
+	};
+
+	vidrect_t bounds = {
+		// points[0].x,
+		// points[0].y,
+		// points[0].x,
+		// points[0].y,
+		rect.x1,
+		rect.y1,
+		rect.x,
+		rect.y,
+	};
+
+	for (int p=0; p<4; ++p) {
+		vec2_t poly[16];
+		int polyCount = 0;
+		for (int vi=0; vi<count; ++vi) {
+			vec2_t v0 = points[vi];
+			vec2_t v1 = points[(vi+1)%count];
+	
+			float d0 = ClipPlaneDist2D(v0, planes[p]);
+			float d1 = ClipPlaneDist2D(v1, planes[p]);
+	
+			bool inclip0 = d0 >= 0;
+			bool inclip1 = d1 >= 0;
+	
+			if (inclip0) {
+				// points[count++] = v0;
+				vec2_t v = v0;
+				// if (v.x < bounds.x) bounds.x = v.x;
+				// if (v.x > bounds.x1) bounds.x1 = v.x;
+				// if (v.y < bounds.y) bounds.y = v.y;
+				// if (v.y > bounds.y1) bounds.y1 = v.y;
+				poly[polyCount++] = v;
+			}
+					
+			if (inclip0 != inclip1) {
+				float t = d0 / (d0 - d1);
+				vec2_t v = lerp2(v0, v1, t);
+				// points[count++] = v;
+				// if (v.x < bounds.x) bounds.x = v.x;
+				// if (v.x > bounds.x1) bounds.x1 = v.x;
+				// if (v.y < bounds.y) bounds.y = v.y;
+				// if (v.y > bounds.y1) bounds.y1 = v.y;
+				poly[polyCount++] = v;
+			}
+		}
+
+		sys_copy_memory(points, poly, sizeof(points));
+		count = polyCount;
+	}
+
+	// if (bounds.x1 - bounds.x > 0 && bounds.y1 - bounds.y > 0) {
+	// 	++bounds.x1;
+	// 	++bounds.y1;
+	// 	*out = bounds;
+	// 	return TRUE;
+	// } else {
+	// 	return FALSE;
+	// }
+
+	if (!count) {
+		return FALSE;
+	}
+
+	vidrect_t result = { points[0].x, points[0].y, points[0].x, points[0].y };
+	for (int i=1; i<count; ++i) {
+		if (points[i].x < result.x) result.x = points[i].x;
+		if (points[i].x > result.x1) result.x1 = points[i].x;
+		if (points[i].y < result.y) result.y = points[i].y;
+		if (points[i].y > result.y1) result.y1 = points[i].y;
+	}
+
+	*out = result;
+	return TRUE;
 }
