@@ -12,6 +12,7 @@
 #include <core/bmp.h>
 
 #include "sys_pc.h"
+#include "sys_threads.c"
 #include "r_render_pc.c"
 #include "level.c"
 
@@ -21,6 +22,47 @@ state_t* __state;
 state_t* GetState()
 {
 	return __state;
+}
+
+void BeginProfiler(profiler_t* profiler)
+{
+	profiler->frameStartTime = time_get_ms();
+}
+
+void EndProfiler(profiler_t* profiler)
+{
+	double endFrameTime = time_get_ms();
+	double frameTime = endFrameTime - profiler->frameStartTime;
+	// state->frameTime = frameTime;
+
+	if (GetState()->enabledProfiling) {
+		if (!profiler->sampleCount) {
+			profiler->low = frameTime;
+			profiler->high = frameTime;
+		}
+
+		++profiler->sampleCount;
+		if (frameTime < profiler->low) {
+			profiler->low = frameTime;
+		}
+		if (frameTime > profiler->high) {
+			profiler->high = frameTime;
+		}
+
+		profiler->longAcc += frameTime;
+		profiler->longAvg = (profiler->longAcc / (double)profiler->sampleCount);
+
+		profiler->acc += frameTime;
+		if (profiler->sampleCount % 32 == 0) {
+			profiler->avg = (profiler->acc / 32.0f);
+			profiler->acc = 0;
+		}
+	}
+}
+
+void ResetProfiler(profiler_t* profiler)
+{
+	sys_zero_memory(profiler, sizeof(profiler_t));
 }
 
 file_data_t* Sys_LoadFile(allocator_t* allocator, char* path)
@@ -331,13 +373,13 @@ void LoadLevel()
 				if (!back) {
 					tile_t* tile = GetTile(x+1, y-1);
 					tile->type = TILE_WALL_CORNER;
-					tile->rotation = PI;
+					tile->rotation = PI/4;
 				}
 			}
 			if (!back) {
 				tile_t* leftTile = &state->tiles[(y-1)*LEVEL_GRID_SIZE + x];
 				leftTile->flags |= TILE_WALL_BACK;
-				leftTile->rotation = PI;
+				leftTile->rotation = PI/4;
 			}
 			if (!front) {
 				tile_t* leftTile = &state->tiles[(y+1)*LEVEL_GRID_SIZE + x];
@@ -505,6 +547,8 @@ void Init(state_t* state)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
+
+	CreateWorkerThreads();
 }
 
 void Update(state_t* state)
@@ -589,7 +633,7 @@ void Update(state_t* state)
 			state->game.playerRotation.z += state->window.mouse.delta.x * state->deltaTime * lookSpeed;
 		}
 	} else {
-		game->playerPos = vec3(4.5f + (sinf(state->gameTime)*3.0f), 4.5f, 0);
+		game->playerPos = vec3(4.5f, 4.5f, 0);//vec3(4.5f + (sinf(state->gameTime)*3.0f), 4.5f, 0);
 		state->game.playerRotation.x = 0;
 		state->game.playerRotation.z = state->gameTime / 2.0f;
 	}
@@ -603,16 +647,30 @@ void Update(state_t* state)
 
 	// print("player %f, %f, %f \n", game->playerPos.x, game->playerPos.y, game->playerPos.z);
 
-	double beginFrameTime = time_get_ms();
+	BeginProfiler(&state->renderProfiler);
 	
-	R_StartFrame();
 	R_RenderFrame();
 
-	double endFrameTime = time_get_ms();
-	double frameTime = endFrameTime - beginFrameTime;
-	state->frameTime = frameTime;
+	EndProfiler(&state->renderProfiler);
 
-	r_profiling_t* profile = &state->rProfiling;
+	if (vid_key_released(vid, KEY_F8)) {
+		state->enabledProfiling = !state->enabledProfiling;
+	}
+
+	if (state->enabledProfiling) {
+		char* str = strformat(
+			"Profiler: \nframe %f \nclear %f \ndraw %f \nvertex %f \nraster %f \nsamples %i \n",
+			state->renderProfiler.avg,
+			state->clearFrameProfiler.avg,
+			state->drawProfiler.avg,
+			state->vertexProfiler.avg,
+			state->rasterProfiler.avg,
+			state->renderProfiler.sampleCount
+		);
+		R_BlitFont(vec2(10, GetRenderer()->resolution.h - 16), str);
+	}
+
+	// r_profiling_t* profile = &state->rProfiling;
 	// if (vid_key_released(vid, KEY_F8)) {
 	// 	if (profile->active && !profile->processed) {
 
@@ -620,37 +678,37 @@ void Update(state_t* state)
 
 	// 	}
 	// }
-	if (profile->active) {
-		if (profile->sampleCount >= 1000) {
-			// process
-			profile->processed = TRUE;
-			float avg = profile->avg / (float)profile->sampleCount;
-			print("Renderer profile: avg %f, low %f, high %f, samples %i \n", avg, profile->low, profile->high, profile->sampleCount);
-			// profile->active = FALSE;
-			// *profile = (r_profiling_t){0};
-			sys_zero_memory(profile, sizeof(r_profiling_t));
-		} else {
-			profile->avg += frameTime;
-			++profile->sampleCount;
+	// if (profile->active) {
+	// 	// if (profile->sampleCount >= 1000) {
+	// 	// 	// process
+	// 	// 	profile->processed = TRUE;
+	// 	// 	float avg = profile->avg / (float)profile->sampleCount;
+	// 	// 	print("Renderer profile: avg %f, low %f, high %f, samples %i \n", avg, profile->low, profile->high, profile->sampleCount);
+	// 	// 	// profile->active = FALSE;
+	// 	// 	// *profile = (r_profiling_t){0};
+	// 	// 	sys_zero_memory(profile, sizeof(r_profiling_t));
+	// 	// } else {
+	// 	// 	profile->avg += frameTime;
+	// 	// 	++profile->sampleCount;
 
-			if (frameTime < profile->low) {
-				profile->low = frameTime;
-			}
-			if (frameTime > profile->high) {
-				profile->high = frameTime;
-			}
-		}
-	} else {
-		if (vid_key_released(vid, KEY_F8)) {
-			// start
-			if (!profile->sampleCount) {
-				print("Starting renderer profile... \n");
-				profile->low = frameTime;
-				profile->high = frameTime;
-				profile->active = TRUE;
-			}
-		}
-	}
+	// 	// 	if (frameTime < profile->low) {
+	// 	// 		profile->low = frameTime;
+	// 	// 	}
+	// 	// 	if (frameTime > profile->high) {
+	// 	// 		profile->high = frameTime;
+	// 	// 	}
+	// 	// }
+	// } else {
+	// 	if (vid_key_released(vid, KEY_F8)) {
+	// 		// start
+	// 		if (!profile->sampleCount) {
+	// 			print("Starting renderer profile... \n");
+	// 			profile->low = frameTime;
+	// 			profile->high = frameTime;
+	// 			profile->active = TRUE;
+	// 		}
+	// 	}
+	// }
 
 	// {
 	// 	vidrect_t res = {1280, 720};

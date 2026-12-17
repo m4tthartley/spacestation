@@ -14,13 +14,15 @@ mkdir ./build -p
 
 if [ -z $running ]; then
 	echo "Building executable..."
-	clang sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game
+	gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game -O0
 else
 	echo "Game is currently running"
 fi
 
 echo "Building game library..."
-clang sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC -O0
+gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC -O0
 mv ./build/game.tmp.so ./build/game.so
 
 # ./build/game
+
+# TODO: When compiled with CLANG, the rasterizer is completely borked

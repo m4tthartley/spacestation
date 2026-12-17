@@ -24,13 +24,22 @@ typedef struct {
 } asset_t;
 
 typedef struct {
+	// bool_t processed;
 	int sampleCount;
-	float avg;
 	float low;
 	float high;
-	bool_t active;
-	bool_t processed;
-} r_profiling_t;
+	float acc;
+	float avg;
+	float longAvg;
+	double longAcc;
+	double frameStartTime;
+	// bool_t active;
+} profiler_t;
+
+typedef struct {
+	sys_thread_routine_t routine;
+	void* userData;
+} thread_job_t;
 
 typedef struct {
 	// System
@@ -48,7 +57,6 @@ typedef struct {
 	GLuint framebufferTex;
 	r_light_t lights[16];
 	int lightCount;
-	r_profiling_t rProfiling;
 
 	// World
 	tile_t tiles[LEVEL_GRID_SIZE*LEVEL_GRID_SIZE];
@@ -74,20 +82,47 @@ typedef struct {
 	int fps;
 	int fpsCounter;
 	double lastFpsSample;
-	float frameTime;
-	float avgFrameTime;
+	// float frameTime;
+	// float avgFrameTime;
 
 	game_t game;
 
 	bool_t benchmarkMovement;
+
+	sys_sem_t workerThreadSignal;
+	sys_sem_t workerThreadDoneSignal;
+
+	thread_job_t threadJobs[1024];
+	int numThreadJobs;
+	int threadJobIndex;
+	int numThreadJobsDone;
+
+	// Debug
+	bool_t enabledProfiling;
+	profiler_t renderProfiler;
+	profiler_t drawProfiler;
+	profiler_t vertexProfiler;
+	profiler_t rasterProfiler;
+	profiler_t clearFrameProfiler;
 } state_t;
 
 
 state_t* GetState();
+
+void BeginProfiler(profiler_t* profiler);
+void EndProfiler(profiler_t* profiler);
+void ResetProfiler(profiler_t* profiler);
+
 file_data_t* Sys_LoadFile(allocator_t* allocator, char* path);
 texture_t R_LoadTexture(char* path);
 model_t GenerateModelFromQuads(mvertex_t* vertices, int quadCount, char* textureFile);
 asset_t* GetAsset(char* name);
+
+void AddThreadJob(thread_job_t job);
+void StartWorkerThreads();
+void WaitForWorkerThreads();
+void RunWorkerThreads();
+void CreateWorkerThreads();
 
 
 #endif

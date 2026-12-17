@@ -253,6 +253,7 @@ vec4_t ClipSpaceToFramebufferSpace(vec4_t v);
 vec4_t R_PerspectiveTransform(vec3_t in, perspective_factors_t factors);
 vec3_t R_LightVertex(mvertex_t v);
 
+void* R_RasterTask(void* data);
 void R_RasterizePoint(vec4_t pos, color_t color);
 void R_RasterizeLine(vec4_t v0, vec4_t v1, color_t color);
 void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color);

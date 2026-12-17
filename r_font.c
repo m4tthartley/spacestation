@@ -37,6 +37,13 @@ void R_BlitFont(vec2_t pos, char* text)
 	char* str = text;
 
 	while (*str) {
+		if (*str == '\n') {
+			cursor.x = 0;
+			cursor.y -= 12;
+			++str;
+			continue;
+		}
+
 		font_kern_result_t kern = font_get_kerning(font, str[0], str[1]);
 		R_BlitGlyph(add2(pos, sub2(cursor, vec2(0, kern.y))), *str);
 		cursor.x += (8 - kern.x);

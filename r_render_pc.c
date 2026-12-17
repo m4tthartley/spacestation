@@ -1668,6 +1668,12 @@ void R_StartFrame()
 
 void R_RenderFrame()
 {
+	state_t* state = GetState();
+	
+	BeginProfiler(&state->clearFrameProfiler);
+	R_StartFrame();
+	EndProfiler(&state->clearFrameProfiler);
+
 	R_Disable(R_LIGHTING);
 
 	R_SetCamera(vec3(0, 0, 0), vec3(0, 0, 0));
@@ -1675,10 +1681,17 @@ void R_RenderFrame()
 	// Render3DTestScene();
 	// Render3DModelTestScene();
 	// SimpleModelTest();
+	BeginProfiler(&state->drawProfiler);
 	RenderWorld();
+	EndProfiler(&state->drawProfiler);
 
+	BeginProfiler(&state->vertexProfiler);
 	R_VertexPipeline();
+	EndProfiler(&state->vertexProfiler);
+
+	BeginProfiler(&state->rasterProfiler);
 	R_RasterPipeline();
+	EndProfiler(&state->rasterProfiler);
 
 	renderer_t* rdr = GetRenderer();
 	for (int y=0; y<rdr->cellGrid.h; ++y) {
@@ -1711,7 +1724,7 @@ void R_RenderFrame()
 
 	// R_RasterizeLine(vec4(50, 50, 0, 0), vec4(100, 100, 0, 0), 0xFF00FF);
 
-	// R_BlitFont(vec2(10, state->renderer.resolution.h - 16), strformat("fps %i", state->fps));
+	// R_BlitFont(vec2(10, rdr->resolution.h - 16), strformat("fps %i", GetState()->fps));
 	// R_BlitFont(vec2(10, renderer.resolution.h - 28), strformat("player %f, %f", state->game.playerPos.x, state->game.playerPos.y));
 	
 	// R_BlitFont(vec2(10, renderer.resolution.h - 16), "This is a game about being on a spaceship");

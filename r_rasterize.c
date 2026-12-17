@@ -18,6 +18,28 @@
 // extern perspective_factors_t __rPerspectiveFactors;
 
 
+void* R_RasterTask(void* data)
+{
+	r_cell_t* tile = data;
+
+	for (int pi=0; pi<tile->primitiveCount; ++pi) {
+		r_cell_primitive_t* prim = tile->primitives + pi;
+		// vertex_t* vertices = prim->drawcall->vertices + prim->offset;
+		switch (prim->tileRasterType) {
+			case R_TILE_ACCEPT:
+				R_RasterizeTriangleFullCell(prim, tile);
+				break;
+			case R_TILE_OVERLAP:
+				R_RasterizeTriangleOverlapCell(prim, tile);
+				break;
+			default:
+			break;
+		}
+	}
+
+	return data;
+}
+
 void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 {
 	renderer_t* rdr = GetRenderer();

@@ -4,6 +4,7 @@
 //
 
 
+#include "sys_pc.h"
 #include "r_render.h"
 #include "r_clip.h"
 
@@ -335,9 +336,17 @@ void R_RasterPipeline()
 {
 	renderer_t* rdr = GetRenderer();
 
+#define MULTITHREADED_RASTERIZER 1
 	for (int cy=0; cy<rdr->cellGrid.h; ++cy) {
 		for (int cx=0; cx<rdr->cellGrid.w; ++cx) {
 			r_cell_t* cell = &rdr->cells[cy*rdr->cellGrid.w + cx];
+#if MULTITHREADED_RASTERIZER
+			// R_RasterTask(cell);
+			AddThreadJob((thread_job_t){
+				.routine = R_RasterTask,
+				.userData = cell,
+			});
+#else
 			for (int pi=0; pi<cell->primitiveCount; ++pi) {
 				r_cell_primitive_t* prim = cell->primitives + pi;
 				// vertex_t* vertices = prim->drawcall->vertices + prim->offset;
@@ -352,6 +361,13 @@ void R_RasterPipeline()
 					break;
 				}
 			}
+#endif
 		}
 	}
+
+#if MULTITHREADED_RASTERIZER
+	RunWorkerThreads();
+#endif
+
+	// print("\n");
 }
