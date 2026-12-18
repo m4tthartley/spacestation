@@ -53,8 +53,8 @@ void EndProfiler(profiler_t* profiler)
 		profiler->longAvg = (profiler->longAcc / (double)profiler->sampleCount);
 
 		profiler->acc += frameTime;
-		if (profiler->sampleCount % 32 == 0) {
-			profiler->avg = (profiler->acc / 32.0f);
+		if (profiler->sampleCount % 128 == 0) {
+			profiler->avg = (profiler->acc / 128.0f);
 			profiler->acc = 0;
 		}
 	}
@@ -483,6 +483,9 @@ void Common8xFactors(int a, int b)
 
 void Init(state_t* state)
 {
+	sys_init_log("build/log.txt");
+	state->logFile = logFileDescriptor;
+
 	renderer_t* rdr = GetRenderer();
 
 	state->assetArena = virtual_heap_allocator(MB(100), MB(1));
@@ -554,6 +557,7 @@ void Init(state_t* state)
 void Update(state_t* state)
 {
 	__state = state;
+	logFileDescriptor = state->logFile;
 	// framebuffer = state->framebuffer;
 	// depthbuffer = state->depthbuffer;
 	window_t* vid = &state->window;
@@ -659,13 +663,12 @@ void Update(state_t* state)
 
 	if (state->enabledProfiling) {
 		char* str = strformat(
-			"Profiler: \nframe %f \nclear %f \ndraw %f \nvertex %f \nraster %f \nsamples %i \n",
+			"Profiler: \nframe %f \nclear %f \ndraw %f \nvertex %f \nraster %f \n",
 			state->renderProfiler.avg,
 			state->clearFrameProfiler.avg,
 			state->drawProfiler.avg,
 			state->vertexProfiler.avg,
-			state->rasterProfiler.avg,
-			state->renderProfiler.sampleCount
+			state->rasterProfiler.avg
 		);
 		R_BlitFont(vec2(10, GetRenderer()->resolution.h - 16), str);
 	}

@@ -31,6 +31,39 @@ void ResetThreadJobs()
 	state->numThreadJobsDone = 0;
 }
 
+bool_t DoNextJobIfAny()
+{
+	state_t* state = GetState();
+
+	// TODO: I think its possible for WaitForWorkerThreads to finish early
+	// 		cause jobIndex get incremented but the job is still being done.
+	// 		needs testing
+	// for (;;) {
+		int jobIndex = sys_atomic_add32(&state->threadJobIndex, 1);
+		if (jobIndex < state->numThreadJobs) {
+			thread_job_t job = state->threadJobs[jobIndex];
+			job.routine(job.userData);
+
+			int jobsDone = sys_atomic_add32(&state->numThreadJobsDone, 1);
+		// } else {
+			// break;
+		// }
+	// }
+			sys_post_sem(&state->workerThreadDoneSignal);
+
+			// int semValue;
+			// sem_getvalue(&state->workerThreadSignal.handle, &semValue);
+			// // print("sem %i \n", semValue);
+			// int doneSemValue;
+			// sem_getvalue(&state->workerThreadDoneSignal.handle, &doneSemValue);
+			// print("did job, signal=%i, done signal=%i, done counter=%i \n", semValue, doneSemValue, jobsDone+1);
+
+			return TRUE;
+		}
+
+	return FALSE;
+}
+
 void* WorkerThreadRoutine(void* data)
 {
 	state_t* state = GetState();
@@ -44,39 +77,9 @@ void* WorkerThreadRoutine(void* data)
 		// pthread_cond_wait(&startSignal, &startSignalMutex);
 		// pthread_mutex_unlock(&startSignalMutex);
 
-		sys_wait_for_sem(&state->workerThreadSignal);
-
-#if 0
-		int num = (int)((uint64_t)data);
-
-		// sys_print("rendering...");
-		renderer_t* rdr = GetRenderer();
-		rdr->framebuffer[threadid % 320] = 0x0000FF;
-
-		struct timespec time;
-		time.tv_sec = 0;
-		time.tv_nsec = 1000000;
-		nanosleep(&time, NULL);
-#endif
-
-		// TODO: I think its possible for WaitForWorkerThreads to finish early
-		// 		cause jobIndex get incremented but the job is still being done.
-		// 		needs testing
-		// for (;;) {
-			int jobIndex = sys_atomic_add32(&state->threadJobIndex, 1);
-			if (jobIndex < state->numThreadJobs) {
-				thread_job_t job = state->threadJobs[jobIndex];
-				job.routine(job.userData);
-
-				sys_atomic_add32(&state->numThreadJobsDone, 1);
-			// } else {
-				// break;
-			// }
-		// }
-				sys_post_sem(&state->workerThreadDoneSignal);
-			}
-
-		// print("done %i ", state->threadJobIndex);
+		if (!DoNextJobIfAny()) {
+			sys_wait_for_sem(&state->workerThreadSignal);
+		}
 	}
 }
 
@@ -103,11 +106,22 @@ void WaitForWorkerThreads()
 {
 	state_t* state = GetState();
 
+#if 0
+	for (;;) {
+		sys_wait_for_sem(&state->workerThreadDoneSignal);
+
+		int jobsDone = sys_atomic_read32(&state->numThreadJobsDone);
+		if (jobsDone >= state->numThreadJobs) {
+			break;
+		}
+	}
+#endif
+
+	// while (DoNextJobIfAny());
 	for (;;) {
 		int jobsDone = sys_atomic_read32(&state->numThreadJobsDone);
-		// print("job index %i, num jobs %i \n", jobIndex, state->numThreadJobs);
 		if (jobsDone < state->numThreadJobs) {
-			sys_wait_for_sem(&state->workerThreadDoneSignal);
+			DoNextJobIfAny();
 		} else {
 			break;
 		}
@@ -119,6 +133,8 @@ void WaitForWorkerThreads()
 void RunWorkerThreads()
 {
 	state_t* state = GetState();
+
+	state->threadJobIndex = 0;
 
 	// state->threadJobIndex = 0;
 	// state->numThreadJobs = 4;

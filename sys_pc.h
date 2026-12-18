@@ -45,6 +45,7 @@ typedef struct {
 	// System
 	window_t window;
 	bool_t reloaded;
+	file_t logFile;
 
 	// Memory
 	allocator_t assetArena;

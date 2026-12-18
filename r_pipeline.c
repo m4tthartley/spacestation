@@ -368,6 +368,4 @@ void R_RasterPipeline()
 #if MULTITHREADED_RASTERIZER
 	RunWorkerThreads();
 #endif
-
-	// print("\n");
 }
