@@ -12,15 +12,17 @@ running=$(pgrep game)
 set -e
 mkdir ./build -p
 
+optim=-O0
+
 if [ -z $running ]; then
 	echo "Building executable..."
-	gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game -O0
+	gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game $optim
 else
 	echo "Game is currently running"
 fi
 
 echo "Building game library..."
-gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC -O0
+gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -o ./build/game.tmp.so -shared -fPIC $optim
 mv ./build/game.tmp.so ./build/game.so
 
 # ./build/game

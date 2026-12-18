@@ -144,7 +144,7 @@ void RunWorkerThreads()
 	ResetThreadJobs();
 }
 
-sys_thread_t threads[4];
+// sys_thread_t threads[8];
 void CreateWorkerThreads()
 {
 	// pthread_mutex_init(&startSignalMutex, NULL);
@@ -154,8 +154,25 @@ void CreateWorkerThreads()
 	sys_init_sem(&state->workerThreadSignal, 0);
 	sys_init_sem(&state->workerThreadDoneSignal, 0);
 
-	// static int numbers[] = { 1, 2, 3, 4 };
-	for (int i=0; i<array_size(threads); ++i) {
-		sys_create_thread(&threads[i], WorkerThreadRoutine, (void*)((uint64_t)i));
+	int processors = sys_num_logical_procesors();
+	int threadsToCreate = 0;
+	if (processors > 2) {
+		threadsToCreate = processors - 2;
 	}
+
+	threadsToCreate = 4;
+
+	// pthread_t mainThread = pthread_self();
+	sys_thread_affinity(sys_get_thread(), 0);
+
+	// static int numbers[] = { 1, 2, 3, 4 };
+	for (int i=0; i<threadsToCreate; ++i) {
+		sys_thread_t thread = sys_create_thread(WorkerThreadRoutine, (void*)((uint64_t)i));
+		sys_thread_affinity(thread, 1 + i);
+	}
+
+	int cpu = sched_getcpu();
+	print("cpu %i \n", cpu);
+
+	print("cores %i \n", processors);
 }
