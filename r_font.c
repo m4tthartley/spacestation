@@ -16,16 +16,17 @@ embedded_font_t* font = &FONT_DEFAULT;
 void R_BlitGlyph(vec2_t pos, char glyph)
 {
 	renderer_t* rdr = GetRenderer();
+	vidrect_t res = rdr->bufferResolution;
 
 	for (int y=0; y<8; ++y) {
 		for (int x=0; x<8; ++x) {
 			int bitShift = y*8 + x;
 			uint64_t texel = font->data[glyph] & ((uint64_t)1 << bitShift);
 			if (texel) {
-				int index = (y+pos.y)*320 + (x+pos.x);
-				if (index >= 0 && index < (320*240)) {
+				int index = (y+pos.y)*res.w + (x+pos.x);
+				// if (index >= 0 && index < (res.w*res.h)) {
 					rdr->framebuffer[index] = 0xFFFFFF;
-				}
+				// }
 			}
 		}
 	}

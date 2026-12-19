@@ -24,13 +24,23 @@ state_t* GetState()
 	return __state;
 }
 
+uint64_t GetCycles()
+{
+	uint32_t low, high;
+	asm volatile ("rdtsc" : "=a" (low), "=d" (high));
+	uint64_t cycles = (uint64_t)low | ((uint64_t)high << 32);
+	return cycles;
+}
+
 void BeginProfiler(profiler_t* profiler)
 {
 	profiler->frameStartTime = time_get_ms();
+	profiler->frameStartCycles = GetCycles();
 }
 
 void EndProfiler(profiler_t* profiler)
 {
+	state_t* state = GetState();
 	double endFrameTime = time_get_ms();
 	double frameTime = endFrameTime - profiler->frameStartTime;
 	// state->frameTime = frameTime;
@@ -53,9 +63,23 @@ void EndProfiler(profiler_t* profiler)
 		profiler->longAvg = (profiler->longAcc / (double)profiler->sampleCount);
 
 		profiler->acc += frameTime;
-		if (profiler->sampleCount % 128 == 0) {
-			profiler->avg = (profiler->acc / 128.0f);
+		// if (profiler->sampleCount % 128 == 0) {
+		// 	profiler->avg = (profiler->acc / 128.0f);
+		// 	profiler->acc = 0;
+		// }
+
+		uint64_t cycles = GetCycles();
+		uint64_t frameCycles = (cycles - profiler->frameStartCycles);
+		profiler->cyclesAcc += frameCycles;
+
+		if (state->sampleFrame) {
+			profiler->avg = (profiler->acc / (float)profiler->sampleCount);
 			profiler->acc = 0;
+
+			profiler->cyclesAvg = (profiler->cyclesAcc / profiler->sampleCount);
+			profiler->cyclesAcc = 0;
+
+			profiler->sampleCount = 0;
 		}
 	}
 }
@@ -486,7 +510,9 @@ void Init(state_t* state)
 	sys_init_log("build/log.txt");
 	state->logFile = logFileDescriptor;
 
-	renderer_t* rdr = GetRenderer();
+	state->sysTimePrev = time_get_ms();
+
+	renderer_t* rdr = &state->renderer;
 
 	state->assetArena = virtual_heap_allocator(MB(100), MB(1));
 	// state->levelArena = virtual_bump_allocator(MB(100), MB(1));
@@ -513,24 +539,29 @@ void Init(state_t* state)
 	// TODO: This will need to be set when the user changes resolution
 	// unsure yet if any resolution will be allow or just curated 
 	// list of retro resolutions
-	state->renderer.resolution = (vidrect_t){0, 0, 320, 240};
-	state->renderer.cellSize = (vidrect_t){0, 0, 20, 20};
-	state->renderer.cellGrid = (vidrect_t){ 0, 0, rdr->resolution.w / rdr->cellSize.w, rdr->resolution.h / rdr->cellSize.h };
-	assert(state->renderer.resolution.w % state->renderer.cellSize.w == 0);
-	assert(state->renderer.resolution.h % state->renderer.cellSize.h == 0);
+	rdr->cellSize = (vidrect_t){0, 0, 32, 32};
+	rdr->displayResolution = (vidrect_t){0, 0, 320, 240};
+	rdr->cellGrid = (vidrect_t){ 0, 0, rdr->displayResolution.w / rdr->cellSize.w, rdr->displayResolution.h / rdr->cellSize.h };
+	if (rdr->displayResolution.w % rdr->cellSize.w != 0) {
+		++state->renderer.cellGrid.w;
+	}
+	if (rdr->displayResolution.h % rdr->cellSize.h != 0) {
+		++state->renderer.cellGrid.h;
+	}
+	// assert(state->renderer.resolution.w % state->renderer.cellSize.w == 0);
+	// assert(state->renderer.resolution.h % state->renderer.cellSize.h == 0);
 	// state->renderer.primitivesPerCell = 16;
 
-	Common8xFactors(320, 240);
-	Common8xFactors(1920, 1080);
-	Common8xFactors(640, 480);
-	Common8xFactors(720, 480);
+	rdr->bufferResolution = (vidrect_t){0, 0, rdr->cellSize.w*rdr->cellGrid.w, rdr->cellSize.h*rdr->cellGrid.h};
 
-	rdr->framebuffer = sys_alloc_memory(320*240*sizeof(color_t));
-	rdr->depthbuffer = sys_alloc_memory(320*240*sizeof(float));
+	int bufferSize = rdr->bufferResolution.w*rdr->bufferResolution.h*sizeof(color_t);
+	rdr->framebuffer = sys_alloc_memory(bufferSize);
+	rdr->depthbuffer = sys_alloc_memory(bufferSize);
 	rdr->cells = sys_alloc_memory(sizeof(r_cell_t) * state->renderer.cellGrid.w * state->renderer.cellGrid.h);
 	for (int cy=0; cy<rdr->cellGrid.h; ++cy) {
 		for (int cx=0; cx<rdr->cellGrid.w; ++cx) {
-			rdr->cells[cy*rdr->cellGrid.w + cx] = (r_cell_t){
+			r_cell_t* cell = &rdr->cells[cy*rdr->cellGrid.w + cx];
+			*cell = (r_cell_t){
 				.rect = (vidrect_t){
 					cx * rdr->cellSize.w,
 					cy * rdr->cellSize.h,
@@ -538,10 +569,22 @@ void Init(state_t* state)
 					cy * rdr->cellSize.h + rdr->cellSize.h,
 				}
 			};
+
+			if (cell->rect.x1 > rdr->displayResolution.w) {
+				cell->rect.x1 = rdr->displayResolution.w;
+			}
+			if (cell->rect.y1 > rdr->displayResolution.h) {
+				cell->rect.y1 = rdr->displayResolution.h;
+			}
 		}
 	}
 
-	state->window = vid_init_window("Linux Window", 320*4, 240*4, 0);
+	state->window = vid_init_window(
+		"Linux Window",
+		rdr->displayResolution.w*4,
+		rdr->displayResolution.h*4,
+		0
+	);
 	vid_init_opengl(&state->window);
 
 	// GLuint colorBufferTex;
@@ -549,7 +592,7 @@ void Init(state_t* state)
 	glBindTexture(GL_TEXTURE_2D, state->framebufferTex);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
+	// glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rdr->bufferResolution.w, rdr->bufferResolution.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
 
 	CreateWorkerThreads();
 }
@@ -562,6 +605,7 @@ void Update(state_t* state)
 	// depthbuffer = state->depthbuffer;
 	window_t* vid = &state->window;
 	game_t* game = &state->game;
+	renderer_t* rdr = GetRenderer();
 
 	vid_poll_events(vid);
 
@@ -571,9 +615,19 @@ void Update(state_t* state)
 	}
 
 	state->sysTime = time_get_ms();
-	state->deltaTime = clamp((state->sysTime - state->sysTimePrev) / 1000.0f, 0, 0.5f);
+	double diff = state->sysTime-state->sysTimePrev;
+	state->deltaTime = clamp(diff / 1000.0f, 0, 0.5f);
 	state->sysTimePrev = state->sysTime;
 	state->gameTime += state->deltaTime * 1.0f;
+
+	if (state->sampleFrame) {
+		state->sampleFrame = FALSE;
+		state->timer -= 1000.0f;
+	}
+	state->timer += diff;
+	if (state->timer > 1000.0f) {
+		state->sampleFrame = TRUE;
+	}
 
 	++state->fpsCounter;
 	if ((state->sysTime - state->lastFpsSample) >= 1000.0f) {
@@ -662,6 +716,14 @@ void Update(state_t* state)
 	}
 
 	if (state->enabledProfiling) {
+		// char* str = strformat(
+		// 	"Profiler: \nframe %f \nclear %f \ndraw %f \nvertex %f (%fm) \nraster %f (%fm) \n",
+		// 	state->renderProfiler.avg,
+		// 	state->clearFrameProfiler.avg,
+		// 	state->drawProfiler.avg,
+		// 	state->vertexProfiler.avg, ((double)state->vertexProfiler.cyclesAvg/1000000),
+		// 	state->rasterProfiler.avg, ((double)state->rasterProfiler.cyclesAvg/1000000)
+		// );
 		char* str = strformat(
 			"Profiler: \nframe %f \nclear %f \ndraw %f \nvertex %f \nraster %f \n",
 			state->renderProfiler.avg,
@@ -670,7 +732,7 @@ void Update(state_t* state)
 			state->vertexProfiler.avg,
 			state->rasterProfiler.avg
 		);
-		R_BlitFont(vec2(10, GetRenderer()->resolution.h - 16), str);
+		R_BlitFont(vec2(10, GetRenderer()->displayResolution.h - 16), str);
 	}
 
 	// r_profiling_t* profile = &state->rProfiling;
@@ -719,10 +781,6 @@ void Update(state_t* state)
 	// 	print("HighestCommonFactor %i \n", hcf);
 	// }
 
-	// for (int idx=0; idx<320*240; ++idx) {
-	// 	state->renderer.framebuffer[idx] = 0xFF00FF;
-	// }
-
 	// glXMakeCurrent(vid->sysDisplay, vid->sysWindow, vid->sysGLContext);
 
 	uint32_t drawableWidth, drawableHeight;
@@ -733,20 +791,20 @@ void Update(state_t* state)
 	// glScissor(0, 0, vid->width, vid->height);
 	// glViewport(0, 0, vid->width, vid->height);
 
-	vidrect_t res = {320, 240};
-	vidrect_t scaledRes = {320, 240};
+	vidrect_t res = rdr->displayResolution;
+	vidrect_t scaledRes = res;
 	int sx = 2;
 	int sy = 2;
-	while (res.x*sx <= drawableWidth && res.y*sy <= drawableHeight) {
-		scaledRes.x = res.x * sx;
-		scaledRes.y = res.y * sy;
+	while (res.w*sx <= drawableWidth && res.h*sy <= drawableHeight) {
+		scaledRes.w = res.w * sx;
+		scaledRes.h = res.h * sy;
 		++sx;
 		++sy;
 	}
 
-	int xMargin = (drawableWidth - scaledRes.x) / 2;
-	int yMargin = (drawableHeight - scaledRes.y) / 2;
-	glViewport(xMargin, yMargin, scaledRes.x,  scaledRes.y);
+	int xMargin = (drawableWidth - scaledRes.w) / 2;
+	int yMargin = (drawableHeight - scaledRes.h) / 2;
+	glViewport(xMargin, yMargin, scaledRes.w,  scaledRes.h);
 
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
@@ -754,7 +812,10 @@ void Update(state_t* state)
 	glLoadIdentity();
 
 	glBindTexture(GL_TEXTURE_2D, state->framebufferTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 320, 240, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, rdr->bufferResolution.w);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rdr->displayResolution.w, rdr->displayResolution.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
+	// glTextureSubImage2D
+	// glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, rdr->displayResolution.w, rdr->displayResolution.h, GL_RGBA, GL_UNSIGNED_BYTE, state->renderer.framebuffer);
 
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);

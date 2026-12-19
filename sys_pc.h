@@ -34,6 +34,9 @@ typedef struct {
 	double longAcc;
 	double frameStartTime;
 	// bool_t active;
+	uint64_t frameStartCycles;
+	uint64_t cyclesAcc;
+	uint64_t cyclesAvg;
 } profiler_t;
 
 typedef struct {
@@ -80,6 +83,8 @@ typedef struct {
 	double sysTimePrev;
 	float deltaTime;
 	float gameTime;
+	float timer;
+	bool_t sampleFrame;
 	int fps;
 	int fpsCounter;
 	double lastFpsSample;
@@ -93,7 +98,7 @@ typedef struct {
 	sys_sem_t workerThreadSignal;
 	sys_sem_t workerThreadDoneSignal;
 
-	thread_job_t threadJobs[1024];
+	thread_job_t threadJobs[4096];
 	int numThreadJobs;
 	int threadJobIndex;
 	int numThreadJobsDone;

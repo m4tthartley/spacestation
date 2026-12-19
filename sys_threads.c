@@ -69,7 +69,6 @@ void* WorkerThreadRoutine(void* data)
 	state_t* state = GetState();
 
 	pthread_t threadid = pthread_self();
-	// print("thread %lu \n", threadid % 320);
 
 	for (;;) {
 
@@ -171,8 +170,8 @@ void CreateWorkerThreads()
 		sys_thread_affinity(thread, 1 + i);
 	}
 
-	int cpu = sched_getcpu();
-	print("cpu %i \n", cpu);
+	// int cpu = sched_getcpu();
+	// print("cpu %i \n", cpu);
 
-	print("cores %i \n", processors);
+	print("processors %i, creating %i threads... \n", processors, threadsToCreate);
 }

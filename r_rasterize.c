@@ -43,7 +43,6 @@ void* R_RasterTask(void* data)
 void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 {
 	renderer_t* rdr = GetRenderer();
-	vidrect_t res = {0, 0, 320, 240};
 
 	// vertex_t* v = prim->vertices;
 	vertex_t v0 = prim->v0;
@@ -75,15 +74,16 @@ void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 
 	for (int y=rect.y; y<rect.y1; ++y) {
 		for (int x=rect.x; x<rect.x1; ++x) {
+			int bufferIndex = R_BufferIndex(x, y);
 
 			// rdr->framebuffer[y*res.w + x] = 0xFF0000;
 			// continue;
 
-			bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
-			if (!inFrameBounds) {
-				// TODO: This check really needs to not be here
-				continue;
-			}
+			// bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
+			// if (!inFrameBounds) {
+			// 	// TODO: This check really needs to not be here
+			// 	continue;
+			// }
 
 			// vec3_t t = BarycentricCoords(vec2(x, y), v[0].pos.xy, v[1].pos.xy, v[2].pos.xy);
 			// if (t.x < 0 || t.y < 0 || t.z < 0) {
@@ -98,11 +98,11 @@ void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 			float w = 1.0f / vertex.pos.w;
 
 			if (R_IsEnabled(R_DEPTHBUFFER)) {
-				if (rdr->depthbuffer[y*res.w + x] < w) {
+				if (rdr->depthbuffer[bufferIndex] < w) {
 					continue;
 				}
 
-				rdr->depthbuffer[y*res.w + x] = w;
+				rdr->depthbuffer[bufferIndex] = w;
 			}
 
 			vertex.texcoord = mul2(vertex.texcoord, vec2f(w));
@@ -138,7 +138,7 @@ void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 			// vec4_t vc = Color32ToFloat(vertexColor);
 			vec4_t texelf = Color32ToFloat(texel);
 			vec4_t finalColor = min4(mul4(mul4(c, vec4f3(vertex.color, 1)), texelf), vec4f(1));
-			rdr->framebuffer[y*res.w + x] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
+			rdr->framebuffer[bufferIndex] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
 		}
 	}
 }
@@ -146,7 +146,6 @@ void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 {
 	renderer_t* rdr = GetRenderer();
-	vidrect_t res = {0, 0, 320, 240};
 
 	// vertex_t* v = prim->vertices;
 	vertex_t v0 = prim->v0;
@@ -178,15 +177,16 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 
 	for (int y=rect.y; y<rect.y1; ++y) {
 		for (int x=rect.x; x<rect.x1; ++x) {
+			int bufferIndex = R_BufferIndex(x, y);
 
 			// rdr->framebuffer[y*res.w + x] = 0xFF0000;
 			// continue;
 
-			bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
-			if (!inFrameBounds) {
-				// TODO: This check really needs to not be here
-				continue;
-			}
+			// bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
+			// if (!inFrameBounds) {
+			// 	// TODO: This check really needs to not be here
+			// 	continue;
+			// }
 
 			vec3_t t = BarycentricCoords(vec2(x, y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
 			if (t.x < 0 || t.y < 0 || t.z < 0) {
@@ -201,11 +201,11 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 			float w = 1.0f / vertex.pos.w;
 
 			if (R_IsEnabled(R_DEPTHBUFFER)) {
-				if (rdr->depthbuffer[y*res.w + x] < w) {
+				if (rdr->depthbuffer[bufferIndex] < w) {
 					continue;
 				}
 
-				rdr->depthbuffer[y*res.w + x] = w;
+				rdr->depthbuffer[bufferIndex] = w;
 			}
 
 			vertex.texcoord = mul2(vertex.texcoord, vec2f(w));
@@ -241,7 +241,7 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 			// vec4_t vc = Color32ToFloat(vertexColor);
 			vec4_t texelf = Color32ToFloat(texel);
 			vec4_t finalColor = min4(mul4(mul4(c, vec4f3(vertex.color, 1)), texelf), vec4f(1));
-			rdr->framebuffer[y*res.w + x] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
+			rdr->framebuffer[bufferIndex] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
 		}
 	}
 }
@@ -249,7 +249,6 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 {
 	renderer_t* rdr = GetRenderer();
-	vidrect_t res = {0, 0, 320, 240};
 
 	// R_RasterizeLine(v0.pos, v1.pos, color);
 	// R_RasterizeLine(v1.pos, v2.pos, color);
@@ -290,14 +289,15 @@ void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 	float bottom = min(v0.pos.y, min(v1.pos.y, v2.pos.y));
 	float top = max(v0.pos.y, max(v1.pos.y, v2.pos.y));
 	int ileft = max(left, 0);
-	int iright = min(right, res.w);
+	int iright = min(right, rdr->displayResolution.w);
 	int ibottom = max(bottom, 0);
-	int itop = min(top, res.h);
+	int itop = min(top, rdr->displayResolution.h);
 
 	for (int y=ibottom; y<=itop; ++y) {
 		for (int x=ileft; x<=iright; ++x) {
+			int bufferIndex = R_BufferIndex(x, y);
 
-			bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
+			bool_t inFrameBounds = y > -1 && y < rdr->displayResolution.h && x > -1 && x < rdr->displayResolution.w;
 			if (!inFrameBounds) {
 				// TODO: This check really needs to not be here
 				continue;
@@ -316,11 +316,11 @@ void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 			float w = 1.0f / v.pos.w;
 
 			if (R_IsEnabled(R_DEPTHBUFFER)) {
-				if (rdr->depthbuffer[y*res.w + x] < w) {
+				if (rdr->depthbuffer[bufferIndex] < w) {
 					continue;
 				}
 
-				rdr->depthbuffer[y*res.w + x] = w;
+				rdr->depthbuffer[bufferIndex] = w;
 			}
 
 			v.texcoord = mul2(v.texcoord, vec2f(w));
@@ -356,7 +356,7 @@ void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 			// vec4_t vc = Color32ToFloat(vertexColor);
 			vec4_t texelf = Color32ToFloat(texel);
 			vec4_t finalColor = min4(mul4(mul4(c, vec4f3(v.color, 1)), texelf), vec4f(1));
-			rdr->framebuffer[y*res.w + x] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
+			rdr->framebuffer[bufferIndex] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
 		}
 	}
 }
@@ -376,7 +376,6 @@ void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 // 	vec2_t endPoint
 // )
 // {
-// 	vidrect_t res = {0, 0, 320, 240};
 
 // 	for (int l=v0.pos.y; l<=v1.pos.y; ++l) {
 // 		float start = lineStart;
@@ -462,7 +461,6 @@ void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 {
 	renderer_t* rdr = GetRenderer();
-	vidrect_t res = {0, 0, 320, 240};
 
 	// Divide by W
 	v0.pos.xyz = div3(v0.pos.xyz, vec3f(v0.pos.w));
@@ -522,9 +520,11 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 			// 	end = max(lineEnd, endPoint.x);
 			// }
 			for (int x=start; x<=end; ++x) {
-				if ((int)v1.pos.y-1 == l) {
-					int asd = 0;
-				}
+				int bufferIndex = R_BufferIndex(x, l);
+
+				// if ((int)v1.pos.y-1 == l) {
+				// 	int asd = 0;
+				// }
 
 				if (startPoint.x < v0.pos.x && x < startPoint.x) {
 					continue;
@@ -549,7 +549,7 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 				vertex_t v = LerpTriVetices(vec2(x, l), v0, v1, v2);
 				float w = 1.0f / v.pos.w;
 
-				if (rdr->depthbuffer[l*res.w + x] < w) {
+				if (rdr->depthbuffer[bufferIndex] < w) {
 					continue;
 				}
 
@@ -580,14 +580,14 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 				}
 				// uint32_t texel = 0xFFFFFFFF;
 
-				if (l < 0 || l >= res.h || x < 0 || x >= res.w) {
+				if (l < 0 || l >= rdr->displayResolution.h || x < 0 || x >= rdr->displayResolution.w) {
 					continue; // TODO: Shouldn't be needed
 				}
 
-				rdr->framebuffer[l*res.w + x] = MixColor32(color, texel);
+				rdr->framebuffer[bufferIndex] = MixColor32(color, texel);
 				// framebuffer[l*res.w + x] = color;
 				// framebuffer[l*res.w + x] = (1.0f / v.pos.w) * 255.0f;
-				rdr->depthbuffer[l*res.w + x] = w;
+				rdr->depthbuffer[bufferIndex] = w;
 			}
 
 			lineStart += startStep;
@@ -613,6 +613,8 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 	// if ((int)v2.y != (int)v1.y) {
 		for (int l=v1.pos.y; l<=v2.pos.y; ++l) {
 			for (int x=lineStart; x<=lineEnd; ++x) {
+				int bufferIndex = R_BufferIndex(x, l);
+
 				vec3_t t = BarycentricCoords(vec2(x, l), v0.pos.xy, v1.pos.xy, v2.pos.xy);
 				uint32_t triColorViz =
 					((uint32_t)(t.r*255.0f)<<0) |
@@ -625,7 +627,7 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 					int x = 0;
 				}
 
-				if (rdr->depthbuffer[l*res.w + x] < w) {
+				if (rdr->depthbuffer[bufferIndex] < w) {
 					continue;
 				}
 
@@ -651,14 +653,14 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 				}
 				// uint32_t texel = 0xFFFFFFFF;
 
-				if (l < 0 || l >= res.h || x < 0 || x >= res.w) {
+				if (l < 0 || l >= rdr->displayResolution.h || x < 0 || x >= rdr->displayResolution.w) {
 					continue; // TODO: Shouldn't be needed
 				}
 
-				rdr->framebuffer[l*res.w + x] = MixColor32(color, texel);
+				rdr->framebuffer[bufferIndex] = MixColor32(color, texel);
 				// framebuffer[l*res.w + x] = color;
 				// framebuffer[l*res.w + x] = (1.0f / v.pos.w) * 255.0f;
-				rdr->depthbuffer[l*res.w + x] = w;
+				rdr->depthbuffer[bufferIndex] = w;
 			}
 
 			lineStart += startStep;

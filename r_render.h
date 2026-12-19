@@ -189,7 +189,8 @@ typedef struct {
 typedef struct {
 	uint32_t* framebuffer;
 	float* depthbuffer;
-	vidrect_t resolution;
+	vidrect_t displayResolution; // Resolution of what is displayed
+	vidrect_t bufferResolution; // Resolution including tile overruns
 	
 	r_cell_t* cells;
 	vidrect_t cellSize;
@@ -233,6 +234,8 @@ extern inline vertex_t MVertexToVertex(mvertex_t v)
 
 
 renderer_t* GetRenderer();
+vidrect_t R_Resolution();
+int R_BufferIndex(int x, int y);
 bool_t R_IsEnabled(r_option_flag_t option);
 
 vec3_t R_RotateVector3(vec3_t v, vec3_t rotation);

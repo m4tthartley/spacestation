@@ -48,6 +48,17 @@ renderer_t* GetRenderer()
 	return &GetState()->renderer;
 }
 
+vidrect_t R_Resolution()
+{
+	return GetRenderer()->displayResolution;
+}
+
+int R_BufferIndex(int x, int y) // or FBI for framebuffer index
+{
+	vidrect_t bufferRes = GetRenderer()->bufferResolution;
+	return y * bufferRes.w + x;
+}
+
 color_t Color32(float r, float g, float b, float a)
 {
 	uint32_t color =
@@ -390,9 +401,10 @@ void R_Clear()
 {
 	renderer_t* r = GetRenderer();
 	state_t* state = GetState();
-	sys_zero_memory(r->framebuffer, 320*240*4);
-	// sys_zero_memory(state->depthbuffer, 320*240*sizeof(float));
-	for (int idx=0; idx<320*240; ++idx) {
+
+	// TODO: This can not include the buffer overrun area
+	sys_zero_memory(r->framebuffer, r->bufferResolution.w*r->bufferResolution.h*4);
+	for (int idx=0; idx<r->bufferResolution.w*r->bufferResolution.h; ++idx) {
 		r->depthbuffer[idx] = 100.0f;
 	}
 
@@ -473,12 +485,12 @@ vertex_t LerpTriVetices(vec2_t coord, vertex_t v0, vertex_t v1, vertex_t v2)
 
 vec4_t ClipSpaceToFramebufferSpace(vec4_t v)
 {
-	vidrect_t res = {0, 0, 320, 240};
+	vidrect_t res = R_Resolution();
 
 	// v = mul3(v, vec3f(0.5f));
 	vec4_t result = {
-		(v.x + 1.0f) * 160.0f,
-		(v.y + 1.0f) * 120.0f,
+		(v.x + 1.0f) * ((float)res.w/2),
+		(v.y + 1.0f) * ((float)res.h/2),
 		v.z,
 		v.w,
 	};
@@ -489,27 +501,28 @@ vec4_t ClipSpaceToFramebufferSpace(vec4_t v)
 void R_BlitPixel(int x, int y, color_t color)
 {
 	renderer_t* rdr = GetRenderer();
+	vidrect_t res = R_Resolution();
 
-	vidrect_t res = {0, 0, 320, 240};
 	if (x >= 0 && x < res.w && y >= 0 && y < res.h) {
-		rdr->framebuffer[y*res.w + x] = color;
+		rdr->framebuffer[R_BufferIndex(x, y)] = color;
 	}
 }
 
 void R_BlitPixelWithDepth(int x, int y, color_t color, float depth)
 {
 	renderer_t* rdr = GetRenderer();
+	vidrect_t res = R_Resolution();
+	int index = R_BufferIndex(x, y);
 
-	vidrect_t res = {0, 0, 320, 240};
 	if (x >= 0 && x < res.w && y >= 0 && y < res.h) {
 		if (R_IsEnabled(R_DEPTHBUFFER)) {
-			if (rdr->depthbuffer[y*res.w + x] < depth) {
+			if (rdr->depthbuffer[index] < depth) {
 				return;
 			}
-			rdr->depthbuffer[y*res.w + x] = depth;
+			rdr->depthbuffer[index] = depth;
 		}
 
-		rdr->framebuffer[y*res.w + x] = color;
+		rdr->framebuffer[index] = color;
 	}
 }
 
@@ -518,7 +531,7 @@ void R_BlitPixelWithDepth(int x, int y, color_t color, float depth)
 */
 void R_RasterizePoint(vec4_t pos, color_t color)
 {
-	vidrect_t res = {0, 0, 320, 240};
+	vidrect_t res = R_Resolution();
 
 	vec4_t coords = ClipSpaceToFramebufferSpace(pos);
 	int x = coords.x;
@@ -531,8 +544,6 @@ void R_RasterizePoint(vec4_t pos, color_t color)
 
 void R_RasterizeLine(vec4_t v0, vec4_t v1, color_t color)
 {
-	vidrect_t res = {0, 0, 320, 240};
-
 	// v0 = ClipSpaceToFramebufferSpace(v0);
 	// v1 = ClipSpaceToFramebufferSpace(v1);
 
@@ -1011,6 +1022,13 @@ model_t cornerModel;
 model_t floorModel;
 model_t wallLightModel;
 
+void R_PerspectiveProjectionSetup()
+{
+	renderer_t* rdr = GetRenderer();
+	float aspect = (float)rdr->displayResolution.w/(float)rdr->displayResolution.h;
+	R_PerspectiveProjection(70, aspect, 0.1f, 100.0f);
+}
+
 void R_Init()
 {
 	
@@ -1054,21 +1072,20 @@ void RenderTestScene()
 
 	R_Clear();
 
+	vidrect_t bufferRes = rdr->bufferResolution;
 	for (int y=0; y<32; ++y) {
 		for (int x=0; x<32; ++x) {
-			rdr->framebuffer[(240-10-y) * 320 + (10+x)] = testTexture.texels[y*32+x];
+			rdr->framebuffer[(bufferRes.h-10-y) * bufferRes.w + (10+x)] = testTexture.texels[y*32+x];
 		}
 	}
 
-	// for (int i=0; i<320*240; ++i) {
-		static int i = 0;
-		int r = rand() & 0xFF;
-		int g = rand() & 0xFF;
-		int b = rand() & 0xFF;
-		rdr->framebuffer[i] = (0xFF<<24) | (r<<16) | (g<<8) | (b<<0);
-		++i;
-		i %= (320*240);
-	// }
+	static int i = 0;
+	int r = rand() & 0xFF;
+	int g = rand() & 0xFF;
+	int b = rand() & 0xFF;
+	rdr->framebuffer[i] = (0xFF<<24) | (r<<16) | (g<<8) | (b<<0);
+	++i;
+	i %= (bufferRes.w*bufferRes.h);
 
 	static float x = 0.0f;
 	x += delta * 1.0f;
@@ -1153,7 +1170,7 @@ void Render3DTestScene()
 	};
 
 	// R_Projection(R_PERSPECTIVE);
-	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
+	R_PerspectiveProjectionSetup();
 
 	R_SetTranslation(vec3(0.0f, 1.0f - (sinf(x) * 0.5f), 0.0));
 	R_SetRotation(vec3(0, x, 0));
@@ -1190,7 +1207,7 @@ void RenderTestWallPanel()
 	};
 
 	// R_Projection(R_PERSPECTIVE);
-	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
+	R_PerspectiveProjectionSetup();
 
 	R_SetTranslation(vec3(4.5f, 4.5f, 0.0f));
 	R_SetRotation(vec3(0, 0, x));
@@ -1476,7 +1493,7 @@ void RenderWorld()
 
 	// R_EnableLighting(TRUE);
 
-	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
+	R_PerspectiveProjectionSetup();
 	R_Enable(R_DEPTHBUFFER);
 
 	GenTempModels();
@@ -1643,7 +1660,7 @@ void SimpleModelTest()
 	game_t* game = &GetState()->game;
 
 	R_SetCamera(vec3(game->playerPos.x, game->playerPos.y, game->playerPos.z + 1.5f), vec3(game->playerRotation.x, game->playerRotation.y, game->playerRotation.z));
-	R_PerspectiveProjection(70, 320.0f/240.0f, 0.1f, 100.0f);
+	R_PerspectiveProjectionSetup();
 	R_Enable(R_DEPTHBUFFER);
 	GenTempModels();
 
@@ -1696,12 +1713,18 @@ void R_RenderFrame()
 	renderer_t* rdr = GetRenderer();
 	for (int y=0; y<rdr->cellGrid.h; ++y) {
 		for (int x=0; x<rdr->cellGrid.w; ++x) {
-			vec4_t pos0 = { x*rdr->cellSize.w, y*rdr->cellSize.h, 0, 0 };
-			vec4_t pos1 = { x*rdr->cellSize.w + rdr->cellSize.w - 1, y*rdr->cellSize.h, 0, 0 };
-			vec4_t pos2 = { x*rdr->cellSize.w + rdr->cellSize.w - 1, y*rdr->cellSize.h+rdr->cellSize.h, 0, 0 };
-			vec4_t pos3 = { x*rdr->cellSize.w, y*rdr->cellSize.h+rdr->cellSize.h - 1, 0, 0 };
-			color_t color = 0xFFFFFF;
 			r_cell_t* cell = rdr->cells + (y*rdr->cellGrid.w + x);
+
+			// vec4_t pos0 = { x*rdr->cellSize.w, y*rdr->cellSize.h, 0, 0 };
+			// vec4_t pos1 = { x*rdr->cellSize.w + rdr->cellSize.w - 1, y*rdr->cellSize.h, 0, 0 };
+			// vec4_t pos2 = { x*rdr->cellSize.w + rdr->cellSize.w - 1, y*rdr->cellSize.h+rdr->cellSize.h, 0, 0 };
+			// vec4_t pos3 = { x*rdr->cellSize.w, y*rdr->cellSize.h+rdr->cellSize.h - 1, 0, 0 };
+			vec4_t pos0 = { cell->rect.x, cell->rect.y, 0, 0 };
+			vec4_t pos1 = { cell->rect.x1-1, cell->rect.y, 0, 0 };
+			vec4_t pos2 = { cell->rect.x1-1, cell->rect.y1, 0, 0 };
+			vec4_t pos3 = { cell->rect.x, cell->rect.y1-1, 0, 0 };
+			color_t color = 0xFFFFFF;
+			
 			if (cell->primitiveCount) {
 				color = 0x00FF00;
 				if (cell->primitiveCount > 16) {
@@ -1711,6 +1734,7 @@ void R_RenderFrame()
 					color = 0x0055FF;
 				}
 			}
+
 			// R_RasterizeLine(pos0, pos1, color /*(pos0.x*4) + (250<<8)*/);
 			// R_RasterizeLine(pos1, pos2, color /*(pos0.x*4) + (250<<8)*/);
 			// R_RasterizeLine(pos2, pos3, color /*(pos0.x*4) + (250<<8)*/);
