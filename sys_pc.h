@@ -129,6 +129,7 @@ void StartWorkerThreads();
 void WaitForWorkerThreads();
 void RunWorkerThreads();
 void CreateWorkerThreads();
+void ExitWorkerThreads();
 
 
 #endif

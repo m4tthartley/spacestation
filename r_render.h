@@ -140,10 +140,22 @@ typedef enum {
 	R_TILE_ACCEPT,
 	R_TILE_OVERLAP,
 } r_tile_result;
+
 typedef struct {
 	vec2_t normal;
 	float size;
 } r_edge_t;
+typedef struct {
+	r_edge_t e0;
+	r_edge_t e1;
+	r_edge_t e2;
+} r_edgelist_t;
+
+typedef struct {
+	float t0;
+	float t1;
+	float t2;
+} r_tricoords_t;
 
 typedef enum {
 	R_POINTS = 0,
@@ -175,9 +187,10 @@ struct r_cell_primitive_t {
 	// vertex_t* vertices;
 	r_state_t* state;
 	vertex_t v0, v1, v2;
+	r_tricoords_t tc, tdx, tdy;
 	vidrect_t bounds;
 	r_tile_result tileRasterType;
-	r_cell_primitive_t* next;
+	// r_cell_primitive_t* next;
 };
 
 typedef struct {
@@ -250,7 +263,8 @@ uint32_t MixColor32(color_t a, color_t b);
 vidrect_t ClampRect(vidrect_t rect, vidrect_t clamp);
 float TriangleArea(vec2_t v0, vec2_t v1, vec2_t v2);
 vec3_t BarycentricCoords(vec2_t coord, vec2_t v0, vec2_t v1, vec2_t v2);
-vertex_t LerpTriVetices(vec2_t coord, vertex_t v0, vertex_t v1, vertex_t v2);
+vertex_t LerpTriVetices(vec3_t t, vertex_t v0, vertex_t v1, vertex_t v2);
+vertex_t LerpTriangle(r_tricoords_t t, vertex_t v0, vertex_t v1, vertex_t v2);
 vec4_t ClipSpaceToFramebufferSpace(vec4_t v);
 
 vec4_t R_PerspectiveTransform(vec3_t in, perspective_factors_t factors);

@@ -440,9 +440,9 @@ vec3_t BarycentricCoords(vec2_t coord, vec2_t v0, vec2_t v1, vec2_t v2)
 	return result;
 }
 
-vertex_t LerpTriVetices(vec2_t coord, vertex_t v0, vertex_t v1, vertex_t v2)
+vertex_t LerpTriVetices(vec3_t t, vertex_t v0, vertex_t v1, vertex_t v2)
 {
-	vec3_t t = BarycentricCoords(vec2(coord.x, coord.y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+	// vec3_t t = BarycentricCoords(vec2(coord.x, coord.y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
 	vertex_t v;
 	// v.pos = vec4f2(coord, 0, 1);
 
@@ -464,6 +464,49 @@ vertex_t LerpTriVetices(vec2_t coord, vertex_t v0, vertex_t v1, vertex_t v2)
 		// clamp(v0.texcoord.y*t.x + v1.texcoord.y*t.y + v2.texcoord.y*t.z, 0.001f, 0.999f),
 		v0.texcoord.x*t.x + v1.texcoord.x*t.y + v2.texcoord.x*t.z,
 		v0.texcoord.y*t.x + v1.texcoord.y*t.y + v2.texcoord.y*t.z,
+	};
+
+	// if (isnan(texcoord.x) || isnan(texcoord.y)) {
+	// 	int x = 0;
+	// 	print("NOOOOOOOOOOOOOOO");
+	// }
+
+	// if (isnan(pos.x) || isnan(pos.y)) {
+	// 	int x = 0;
+	// 	print("NOOOOOOOOOOOOOOO");
+	// }
+
+	v.pos = pos;
+	v.color = color3;
+	v.texcoord = texcoord;
+
+	return v;
+}
+
+vertex_t LerpTriangle(r_tricoords_t t, vertex_t v0, vertex_t v1, vertex_t v2)
+{
+	// vec3_t t = BarycentricCoords(vec2(coord.x, coord.y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+	vertex_t v;
+	// v.pos = vec4f2(coord, 0, 1);
+
+	vec4_t pos = {
+		v0.pos.x*t.t0 + v1.pos.x*t.t1 + v2.pos.x*t.t2,
+		v0.pos.y*t.t0 + v1.pos.y*t.t1 + v2.pos.y*t.t2,
+		v0.pos.z*t.t0 + v1.pos.z*t.t1 + v2.pos.z*t.t2,
+		v0.pos.w*t.t0 + v1.pos.w*t.t1 + v2.pos.w*t.t2,
+	};
+
+	vec3_t color3 = {
+		v0.color.r*t.t0 + v1.color.r*t.t1 + v2.color.r*t.t2,
+		v0.color.g*t.t0 + v1.color.g*t.t1 + v2.color.g*t.t2,
+		v0.color.b*t.t0 + v1.color.b*t.t1 + v2.color.b*t.t2,
+	};
+
+	vec2_t texcoord = {
+		// clamp(v0.texcoord.x*t.x + v1.texcoord.x*t.y + v2.texcoord.x*t.z, 0.001f, 0.999f),
+		// clamp(v0.texcoord.y*t.x + v1.texcoord.y*t.y + v2.texcoord.y*t.z, 0.001f, 0.999f),
+		v0.texcoord.x*t.t0 + v1.texcoord.x*t.t1 + v2.texcoord.x*t.t2,
+		v0.texcoord.y*t.t0 + v1.texcoord.y*t.t1 + v2.texcoord.y*t.t2,
 	};
 
 	// if (isnan(texcoord.x) || isnan(texcoord.y)) {
@@ -1710,6 +1753,7 @@ void R_RenderFrame()
 	R_RasterPipeline();
 	EndProfiler(&state->rasterProfiler);
 
+#if 0
 	renderer_t* rdr = GetRenderer();
 	for (int y=0; y<rdr->cellGrid.h; ++y) {
 		for (int x=0; x<rdr->cellGrid.w; ++x) {
@@ -1735,16 +1779,15 @@ void R_RenderFrame()
 				}
 			}
 
-			// R_RasterizeLine(pos0, pos1, color /*(pos0.x*4) + (250<<8)*/);
-			// R_RasterizeLine(pos1, pos2, color /*(pos0.x*4) + (250<<8)*/);
-			// R_RasterizeLine(pos2, pos3, color /*(pos0.x*4) + (250<<8)*/);
-			// R_RasterizeLine(pos3, pos0, color /*(pos0.x*4) + (250<<8)*/);
+			R_RasterizeLine(pos0, pos1, color /*(pos0.x*4) + (250<<8)*/);
+			R_RasterizeLine(pos1, pos2, color /*(pos0.x*4) + (250<<8)*/);
+			R_RasterizeLine(pos2, pos3, color /*(pos0.x*4) + (250<<8)*/);
+			R_RasterizeLine(pos3, pos0, color /*(pos0.x*4) + (250<<8)*/);
 
 			// R_BlitFont(add2(pos0.xy, vec2f(2)), strformat("%i", cell->primitiveCount));
-
-			cell->primitiveCount = 0;
 		}
 	}
+#endif
 
 	// R_RasterizeLine(vec4(50, 50, 0, 0), vec4(100, 100, 0, 0), 0xFF00FF);
 

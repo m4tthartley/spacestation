@@ -505,8 +505,9 @@ void Common8xFactors(int a, int b)
 	print("\n");
 }
 
-void Init(state_t* state)
+void Init()
 {
+	state_t* state = GetState();
 	sys_init_log("build/log.txt");
 	state->logFile = logFileDescriptor;
 
@@ -597,9 +598,10 @@ void Init(state_t* state)
 	CreateWorkerThreads();
 }
 
-void Update(state_t* state)
+void Update()
 {
-	__state = state;
+	state_t* state = GetState();
+
 	logFileDescriptor = state->logFile;
 	// framebuffer = state->framebuffer;
 	// depthbuffer = state->depthbuffer;
@@ -838,19 +840,30 @@ int main()
 	__state = sys_alloc_memory(sizeof(state_t));
 	sys_zero_memory(__state, sizeof(state_t));
 
-	Init(__state);
+	// Init(__state);
 
 	dylib_t lib = sys_load_lib("./build/game.so");
 	uint64_t modifiedTime = sys_stat("./build/game.so").modified;
 
-	void (*UpdateProc)(state_t* state) = sys_load_lib_sym(lib, "Update");
+	void (*InitProc)(void) = sys_load_lib_sym(lib, "Init");
+
+	void (*UpdateProc)(void) = sys_load_lib_sym(lib, "Update");
 	state_t** libState = sys_load_lib_sym(lib, "__state");
+	*libState = __state;
+
+	// InitProc();
+	Init();
 
 	for (;;) {
 		uint64_t newModifiedTime = sys_stat("./build/game.so").modified;
 		if (newModifiedTime != modifiedTime) {
 			modifiedTime = newModifiedTime;
 			print("Game lib updated \n");
+
+			// void (*ExitThreads)(void) = sys_load_lib_sym(lib, "ExitWorkerThreads");
+			// void (*CreateThreads)(void) = sys_load_lib_sym(lib, "CreateWorkerThreads");
+
+			// ExitThreads();
 
 			sys_close_lib(lib);
 			lib = sys_load_lib("./build/game.so");
@@ -859,8 +872,10 @@ int main()
 			libState = sys_load_lib_sym(lib, "__state");
 			*libState = __state;
 
+			// CreateThreads();
+
 			__state->reloaded = TRUE;
 		}
-		UpdateProc(__state);
+		UpdateProc();
 	}
 }

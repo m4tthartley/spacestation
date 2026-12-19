@@ -71,15 +71,39 @@ void R_Drawcall(
 // 	return TRUE;
 // }
 
-r_edge_t R_CreateEdge(vertex_t v0, vertex_t v1)
+r_edge_t R_CreateEdge(vec2_t v0, vec2_t v1)
 {
-	r_edge_t edge = { {v0.pos.y-v1.pos.y, v1.pos.x-v0.pos.x}, v0.pos.x*v1.pos.y - v1.pos.x*v0.pos.y };
+	r_edge_t edge = { {v0.y-v1.y, v1.x-v0.x}, v0.x*v1.y - v1.x*v0.y };
 	return edge;
+}
+
+r_edgelist_t R_CreateEdgeList(vec2_t v0, vec2_t v1, vec2_t v2)
+{
+	r_edgelist_t list;
+	list.e0 = R_CreateEdge(v0, v1);
+	list.e1 = R_CreateEdge(v1, v2);
+	list.e2 = R_CreateEdge(v2, v0);
+	return list;
 }
 
 float R_EdgeFunc(r_edge_t edge, vec2_t point)
 {
 	return edge.normal.x*point.x + edge.normal.y*point.y + edge.size;
+}
+
+r_tricoords_t R_TrilinearCoords(r_edgelist_t edgelist, float area, vec2_t coord)
+{
+	if (area < 1.0f) {
+		return (r_tricoords_t){0};
+	}
+
+	r_tricoords_t coords = {
+		(R_EdgeFunc(edgelist.e1, coord)*0.5f) / area,
+		(R_EdgeFunc(edgelist.e2, coord)*0.5f) / area,
+		(R_EdgeFunc(edgelist.e0, coord)*0.5f) / area,
+	};
+
+	return coords;
 }
 
 r_tile_result R_TileSortTriangle(vertex_t* v, r_cell_t* tile)
@@ -88,9 +112,9 @@ r_tile_result R_TileSortTriangle(vertex_t* v, r_cell_t* tile)
 	// r_edge_t e1 = R_CreateEdge(v[1], v[2]);
 	// r_edge_t e2 = R_CreateEdge(v[2], v[0]);
 	r_edge_t edges[] = {
-		R_CreateEdge(v[0], v[1]),
-		R_CreateEdge(v[1], v[2]),
-		R_CreateEdge(v[2], v[0]),
+		R_CreateEdge(v[0].pos.xy, v[1].pos.xy),
+		R_CreateEdge(v[1].pos.xy, v[2].pos.xy),
+		R_CreateEdge(v[2].pos.xy, v[0].pos.xy),
 	};
 
 	int numAccepts = 0;
@@ -166,6 +190,15 @@ vertex_t R_ProcessVertex(mvertex_t v, r_state_t* state)
 
 void R_VertexPipeline()
 {
+	// vec2_t points[] = { {10, 10}, {100, 50}, {50, 120} };
+
+	// float area = TriangleArea(points[0], points[1], points[2]);
+
+	// r_edge_t edge = R_CreateEdge(points[0], points[1]);
+	// float newArea = R_EdgeFunc(edge, points[2]) * 0.5f;
+
+	// print("area %f, %f \n", area, newArea);
+
 	renderer_t* rdr = GetRenderer();
 
 	for (int idx=0; idx<rdr->drawcallCount; ++idx) {
@@ -235,6 +268,7 @@ void R_VertexPipeline()
 						// clippedVerts[1] = v1;
 						// clippedVerts[2] = v2;
 
+						// Bounds
 						int left = min(v0.pos.x, min(v1.pos.x, v2.pos.x));
 						int right = max(v0.pos.x, max(v1.pos.x, v2.pos.x));
 						int bottom = min(v0.pos.y, min(v1.pos.y, v2.pos.y));
@@ -275,9 +309,32 @@ void R_VertexPipeline()
 						// cellRect.w -= cellRect.x;
 						// cellRect.h -= cellRect.y;
 
+						// Barycentrics
+						vidrect_t res = R_Resolution();
+						// vec3_t t00 = BarycentricCoords(vec2(0,0), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						// vec3_t t10 = BarycentricCoords(vec2(320,0), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						// vec3_t t01 = BarycentricCoords(vec2(0,240), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						// vec3_t t11 = BarycentricCoords(vec2(320,240), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						// vec3_t t00 = BarycentricCoords(vec2(bounds.x, bounds.y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						// vec3_t t10 = BarycentricCoords(vec2(bounds.x1, bounds.y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						// vec3_t t01 = BarycentricCoords(vec2(bounds.x, bounds.y1), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						// t10 = sub3(t10, t00);
+						// t01 = sub3(t01, t00);
 
-						// TODO: Try doing triangle rect intersection too
-						// 		to cull cells not actually needed
+						r_edgelist_t edges = R_CreateEdgeList(v0.pos.xy, v1.pos.xy, v2.pos.xy);
+						float triArea = R_EdgeFunc(edges.e0, v2.pos.xy) * 0.5f;
+						r_tricoords_t tc = R_TrilinearCoords(edges, triArea, vec2(bounds.x, bounds.y));
+						r_tricoords_t tdx = R_TrilinearCoords(edges, triArea, vec2(bounds.x1, bounds.y));
+						r_tricoords_t tdy = R_TrilinearCoords(edges, triArea, vec2(bounds.x, bounds.y1));
+
+						tdx = (r_tricoords_t){tdx.t0-tc.t0, tdx.t1-tc.t1, tdx.t2-tc.t2};
+						tdy = (r_tricoords_t){tdy.t0-tc.t0, tdy.t1-tc.t1, tdy.t2-tc.t2};
+
+						// vec3_t t00 = vec3(td.t0, td.t1, td.t2);
+						// vec3_t t10 = vec3(tdx.t0, tdx.t1, tdx.t2);
+						// vec3_t t01 = vec3(tdy.t0, tdy.t1, tdy.t2);
+						// t10 = sub3(t10, t00);
+						// t01 = sub3(t01, t00);
 
 						for (int cy=cellRect.y; cy<cellRect.y1; ++cy) {
 							for (int cx=cellRect.x; cx<cellRect.x1; ++cx) {
@@ -288,7 +345,7 @@ void R_VertexPipeline()
 								r_tile_result tileResult = R_TileSortTriangle(&v0, cell);
 
 								if (tileResult==R_TILE_ACCEPT || tileResult==R_TILE_OVERLAP) {
-									vidrect_t clippedBounds = bounds;
+									// vidrect_t clippedBounds = bounds;
 									// if (!R_ClipAndGetBounds(clippedVerts, cell->rect, &clippedBounds)) {
 									// 	continue;
 									// }
@@ -305,7 +362,11 @@ void R_VertexPipeline()
 											.v0 = v0,
 											.v1 = v1,
 											.v2 = v2,
-											.bounds = clippedBounds,
+											.tc = tc,
+											.tdx = tdx,
+											.tdy = tdy,
+											// .t11 = t11,
+											.bounds = bounds,
 											.tileRasterType = tileResult,
 										};
 									} else {

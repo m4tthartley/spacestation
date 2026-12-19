@@ -6,6 +6,7 @@
 
 #include <core/core.h>
 #include <core/sys.h>
+#include <pthread.h>
 #include "sys_pc.h"
 
 
@@ -70,6 +71,9 @@ void* WorkerThreadRoutine(void* data)
 
 	pthread_t threadid = pthread_self();
 
+	pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, NULL);
+	pthread_setcanceltype(PTHREAD_CANCEL_DEFERRED, NULL);
+
 	for (;;) {
 
 		// pthread_mutex_lock(&startSignalMutex);
@@ -80,6 +84,11 @@ void* WorkerThreadRoutine(void* data)
 			sys_wait_for_sem(&state->workerThreadSignal);
 		}
 	}
+}
+
+void* WorkerThreadExit(void* data)
+{
+	pthread_exit(NULL);
 }
 
 void StartWorkerThreads()
@@ -143,7 +152,8 @@ void RunWorkerThreads()
 	ResetThreadJobs();
 }
 
-// sys_thread_t threads[8];
+sys_thread_t threads[64];
+int threadsToCreate = 0;
 void CreateWorkerThreads()
 {
 	// pthread_mutex_init(&startSignalMutex, NULL);
@@ -154,7 +164,6 @@ void CreateWorkerThreads()
 	sys_init_sem(&state->workerThreadDoneSignal, 0);
 
 	int processors = sys_num_logical_procesors();
-	int threadsToCreate = 0;
 	if (processors > 2) {
 		threadsToCreate = processors - 2;
 	}
@@ -165,13 +174,37 @@ void CreateWorkerThreads()
 	sys_thread_affinity(sys_get_thread(), 0);
 
 	// static int numbers[] = { 1, 2, 3, 4 };
+	threadsToCreate = smin(threadsToCreate, array_size(threads));
 	for (int i=0; i<threadsToCreate; ++i) {
 		sys_thread_t thread = sys_create_thread(WorkerThreadRoutine, (void*)((uint64_t)i));
 		sys_thread_affinity(thread, 1 + i);
+		
+		threads[i] = thread;
 	}
 
 	// int cpu = sched_getcpu();
 	// print("cpu %i \n", cpu);
 
 	print("processors %i, creating %i threads... \n", processors, threadsToCreate);
+}
+
+void ExitWorkerThreads()
+{
+	state_t* state = GetState();
+
+	for (int i=0; i<threadsToCreate; ++i) {
+		// pthread_exit(threads[i]);
+		// pthread_cancel(threads[i]);
+
+		AddThreadJob((thread_job_t){
+			.routine = WorkerThreadExit,
+			.userData = NULL,
+		});
+		sys_post_sem(&state->workerThreadSignal);
+	}
+
+	for (int i=0; i<threadsToCreate; ++i) {
+		pthread_join(threads[i], NULL);
+		print("thread %i exited \n", i);
+	}
 }

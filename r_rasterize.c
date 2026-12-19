@@ -20,6 +20,7 @@
 
 void* R_RasterTask(void* data)
 {
+	renderer_t* rdr = GetRenderer();
 	r_cell_t* tile = data;
 
 	for (int pi=0; pi<tile->primitiveCount; ++pi) {
@@ -37,7 +38,92 @@ void* R_RasterTask(void* data)
 		}
 	}
 
+#if 0
+	color_t color = 0xFFFFFF;
+	if (tile->primitiveCount > (array_size(tile->primitives)/2)) {
+		color = 0x00FFFF;
+	}
+	if (tile->primitiveCount > (array_size(tile->primitives)-(array_size(tile->primitives)/4))) {
+		color = 0x0055FF;
+	}
+
+	rdr->framebuffer[R_BufferIndex(tile->rect.x+1+0, tile->rect.y+1+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x+1+1, tile->rect.y+1+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x+1+0, tile->rect.y+1+1)] = color;
+
+	rdr->framebuffer[R_BufferIndex(tile->rect.x1-2+0, tile->rect.y+1+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x1-2-1, tile->rect.y+1+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x1-2+0, tile->rect.y+1+1)] = color;
+
+	rdr->framebuffer[R_BufferIndex(tile->rect.x+1+0, tile->rect.y1-2+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x+1+1, tile->rect.y1-2+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x+1+0, tile->rect.y1-2-1)] = color;
+
+	rdr->framebuffer[R_BufferIndex(tile->rect.x1-2+0, tile->rect.y1-2+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x1-2-1, tile->rect.y1-2+0)] = color;
+	rdr->framebuffer[R_BufferIndex(tile->rect.x1-2+0, tile->rect.y1-2-1)] = color;
+#endif
+
+	tile->primitiveCount = 0;
+
 	return data;
+}
+
+void R_RasterizeTrianglePixel(int x, int y, r_tricoords_t t, r_cell_primitive_t* prim)
+{
+	renderer_t* rdr = GetRenderer();
+	vertex_t v0 = prim->v0;
+	vertex_t v1 = prim->v1;
+	vertex_t v2 = prim->v2;
+	r_state_t* rstate = prim->state;
+	int bufferIndex = R_BufferIndex(x, y);
+
+	vertex_t vertex = LerpTriangle(t, v0, v1, v2);
+	float w = 1.0f / vertex.pos.w;
+
+	if (R_IsEnabled(R_DEPTHBUFFER)) {
+		if (rdr->depthbuffer[bufferIndex] < w) {
+			return;
+		}
+
+		rdr->depthbuffer[bufferIndex] = w;
+	}
+
+	vertex.texcoord = mul2(vertex.texcoord, vec2f(w));
+	vertex.color = mul3(vertex.color, vec3f(w));
+
+	// color_t combinedColor = MixColor32(, color);
+	// color = Color32(v.color.r, v.color.g, v.color.b, 0);
+	// color_t vertexColor = Color32(v.color.r, v.color.g, v.color.b, 0);
+
+	uint32_t texel = 0xFFFFFFFF;
+
+	// if (x==iright) {
+	// 	int asd = 0;
+	// }
+
+	texture_t* tex = rstate->texture;
+	if (tex) {
+		int tx = (float)tex->width * vertex.texcoord.x;
+		int ty = (float)tex->height * vertex.texcoord.y;
+		if (ty >= 0 && tx >= 0) {
+			texel = tex->texels[ty*tex->width+tx];
+			// texel = Color32(v.texcoord.x, v.texcoord.y, 0, 0);
+		}
+
+#if 0
+		uint32_t texCoordViz = ((uint32_t)((float)tx*8)<<0) | ((uint32_t)((float)ty*8)<<8);
+		texel = texCoordViz;
+#endif
+	}
+
+	
+	// MixColor32(MixColor32(color, vertexColor), texel)
+	vec4_t c = Color32ToFloat(rstate->color);
+	// vec4_t vc = Color32ToFloat(vertexColor);
+	vec4_t texelf = Color32ToFloat(texel);
+	vec4_t finalColor = min4(mul4(mul4(c, vec4f3(vertex.color, 1)), texelf), vec4f(1));
+	rdr->framebuffer[bufferIndex] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
 }
 
 void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
@@ -45,10 +131,10 @@ void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 	renderer_t* rdr = GetRenderer();
 
 	// vertex_t* v = prim->vertices;
-	vertex_t v0 = prim->v0;
-	vertex_t v1 = prim->v1;
-	vertex_t v2 = prim->v2;
-	r_state_t* rstate = prim->state;
+	// vertex_t v0 = prim->v0;
+	// vertex_t v1 = prim->v1;
+	// vertex_t v2 = prim->v2;
+	// r_state_t* rstate = prim->state;
 
 	// float area = TriangleArea(v[0].pos.xy, v[1].pos.xy, v[2].pos.xy);
 	// if (area < 0.0f) {
@@ -64,6 +150,8 @@ void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 	// int ibottom = max(bottom, 0);
 	// int itop = min(top, res.h);
 
+	vec2_t boundsSize = {prim->bounds.x1-prim->bounds.x, prim->bounds.y1-prim->bounds.y};
+
 	vidrect_t rect = {
 		max(cell->rect.x, prim->bounds.x),
 		max(cell->rect.y, prim->bounds.y),
@@ -74,71 +162,15 @@ void R_RasterizeTriangleFullCell(r_cell_primitive_t* prim, r_cell_t* cell)
 
 	for (int y=rect.y; y<rect.y1; ++y) {
 		for (int x=rect.x; x<rect.x1; ++x) {
-			int bufferIndex = R_BufferIndex(x, y);
+			float tx = (float)(x - prim->bounds.x) / (boundsSize.x);
+			float ty = (float)(y - prim->bounds.y) / (boundsSize.y);
+			r_tricoords_t t = {
+				prim->tc.t0 + prim->tdx.t0*tx + prim->tdy.t0*ty,
+				prim->tc.t1 + prim->tdx.t1*tx + prim->tdy.t1*ty,
+				prim->tc.t2 + prim->tdx.t2*tx + prim->tdy.t2*ty,
+			};
 
-			// rdr->framebuffer[y*res.w + x] = 0xFF0000;
-			// continue;
-
-			// bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
-			// if (!inFrameBounds) {
-			// 	// TODO: This check really needs to not be here
-			// 	continue;
-			// }
-
-			// vec3_t t = BarycentricCoords(vec2(x, y), v[0].pos.xy, v[1].pos.xy, v[2].pos.xy);
-			// if (t.x < 0 || t.y < 0 || t.z < 0) {
-			// 	continue;
-			// }
-
-			// if (x==iright && y==120) {
-			// 	int asd = 0;
-			// }
-
-			vertex_t vertex = LerpTriVetices(vec2(x, y), v0, v1, v2);
-			float w = 1.0f / vertex.pos.w;
-
-			if (R_IsEnabled(R_DEPTHBUFFER)) {
-				if (rdr->depthbuffer[bufferIndex] < w) {
-					continue;
-				}
-
-				rdr->depthbuffer[bufferIndex] = w;
-			}
-
-			vertex.texcoord = mul2(vertex.texcoord, vec2f(w));
-			vertex.color = mul3(vertex.color, vec3f(w));
-
-			// color_t combinedColor = MixColor32(, color);
-			// color = Color32(v.color.r, v.color.g, v.color.b, 0);
-			// color_t vertexColor = Color32(v.color.r, v.color.g, v.color.b, 0);
-
-			uint32_t texel = 0xFFFFFFFF;
-
-			// if (x==iright) {
-			// 	int asd = 0;
-			// }
-
-			texture_t* tex = rstate->texture;
-			if (tex != 0) {
-				int tx = (float)tex->width * vertex.texcoord.x;
-				int ty = (float)tex->height * vertex.texcoord.y;
-				if (ty >= 0 && tx >= 0) {
-					texel = tex->texels[ty*tex->width+tx];
-					// texel = Color32(v.texcoord.x, v.texcoord.y, 0, 0);
-				}
-
-				uint32_t texCoordViz =
-					((uint32_t)((float)tx*8)<<0) |
-					((uint32_t)((float)ty*8)<<8);
-			}
-
-			
-			// MixColor32(MixColor32(color, vertexColor), texel)
-			vec4_t c = Color32ToFloat(rstate->color);
-			// vec4_t vc = Color32ToFloat(vertexColor);
-			vec4_t texelf = Color32ToFloat(texel);
-			vec4_t finalColor = min4(mul4(mul4(c, vec4f3(vertex.color, 1)), texelf), vec4f(1));
-			rdr->framebuffer[bufferIndex] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
+			R_RasterizeTrianglePixel(x, y, t, prim);
 		}
 	}
 }
@@ -148,10 +180,10 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 	renderer_t* rdr = GetRenderer();
 
 	// vertex_t* v = prim->vertices;
-	vertex_t v0 = prim->v0;
-	vertex_t v1 = prim->v1;
-	vertex_t v2 = prim->v2;
-	r_state_t* rstate = prim->state;
+	// vertex_t v0 = prim->v0;
+	// vertex_t v1 = prim->v1;
+	// vertex_t v2 = prim->v2;
+	// r_state_t* rstate = prim->state;
 
 	// float area = TriangleArea(v[0].pos.xy, v[1].pos.xy, v[2].pos.xy);
 	// if (area < 0.0f) {
@@ -167,6 +199,14 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 	// int ibottom = max(bottom, 0);
 	// int itop = min(top, res.h);
 
+	// vec3_t t00 = BarycentricCoords(vec2(cell->rect.x, cell->rect.y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+	// vec3_t t10 = BarycentricCoords(vec2(cell->rect.x+rdr->cellSize.w, cell->rect.y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+	// vec3_t t01 = BarycentricCoords(vec2(cell->rect.x, cell->rect.y+rdr->cellSize.h), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+	// t10 = sub3(t10, t00);
+	// t01 = sub3(t01, t00);
+
+	vec2_t boundsSize = {prim->bounds.x1-prim->bounds.x, prim->bounds.y1-prim->bounds.y};
+
 	vidrect_t rect = {
 		max(cell->rect.x, prim->bounds.x),
 		max(cell->rect.y, prim->bounds.y),
@@ -177,9 +217,9 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 
 	for (int y=rect.y; y<rect.y1; ++y) {
 		for (int x=rect.x; x<rect.x1; ++x) {
-			int bufferIndex = R_BufferIndex(x, y);
+			
 
-			// rdr->framebuffer[y*res.w + x] = 0xFF0000;
+			// rdr->framebuffer[bufferIndex] = 0xFF0000;
 			// continue;
 
 			// bool_t inFrameBounds = y > -1 && y < res.h && x > -1 && x < res.w;
@@ -188,8 +228,29 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 			// 	continue;
 			// }
 
-			vec3_t t = BarycentricCoords(vec2(x, y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
-			if (t.x < 0 || t.y < 0 || t.z < 0) {
+			// vec3_t t = BarycentricCoords(vec2(x, y), v0.pos.xy, v1.pos.xy, v2.pos.xy);
+			// float tx = (float)(x - cell->rect.x) / rdr->cellSize.w;
+			// float ty = (float)(y - cell->rect.y) / rdr->cellSize.h;
+			float tx = (float)(x - prim->bounds.x) / (boundsSize.x);
+			float ty = (float)(y - prim->bounds.y) / (boundsSize.y);
+			r_tricoords_t t = {
+				prim->tc.t0 + prim->tdx.t0*tx + prim->tdy.t0*ty,
+				prim->tc.t1 + prim->tdx.t1*tx + prim->tdy.t1*ty,
+				prim->tc.t2 + prim->tdx.t2*tx + prim->tdy.t2*ty,
+			};
+			// vec3_t t = {
+			// 	t00.x + t10.x*tx + t01.x*ty,
+			// 	t00.y + t10.y*tx + t01.y*ty,
+			// 	t00.z + t10.z*tx + t01.z*ty,
+			// };
+			// vec3_t t = add3(prim->t00, mul3f(prim->t10, x));
+			// t = add3(t, mul3f(prim->t01, y));
+			// vec3_t bctop = lerp3(prim->t00, prim->t10, (float)x / rdr->displayResolution.w);
+			// vec3_t bcbottom = lerp3(prim->t01, prim->t11, (float)x / rdr->displayResolution.w);
+			// vec3_t t = lerp3(bctop, bcbottom, (float)y / rdr->displayResolution.h);
+			// vec3_t t = vec3f(0);
+
+			if (t.t0 < 0 || t.t1 < 0 || t.t2 < 0) {
 				continue;
 			}
 
@@ -197,51 +258,7 @@ void R_RasterizeTriangleOverlapCell(r_cell_primitive_t* prim, r_cell_t* cell)
 			// 	int asd = 0;
 			// }
 
-			vertex_t vertex = LerpTriVetices(vec2(x, y), v0, v1, v2);
-			float w = 1.0f / vertex.pos.w;
-
-			if (R_IsEnabled(R_DEPTHBUFFER)) {
-				if (rdr->depthbuffer[bufferIndex] < w) {
-					continue;
-				}
-
-				rdr->depthbuffer[bufferIndex] = w;
-			}
-
-			vertex.texcoord = mul2(vertex.texcoord, vec2f(w));
-			vertex.color = mul3(vertex.color, vec3f(w));
-
-			// color_t combinedColor = MixColor32(, color);
-			// color = Color32(v.color.r, v.color.g, v.color.b, 0);
-			// color_t vertexColor = Color32(v.color.r, v.color.g, v.color.b, 0);
-
-			uint32_t texel = 0xFFFFFFFF;
-
-			// if (x==iright) {
-			// 	int asd = 0;
-			// }
-
-			texture_t* tex = rstate->texture;
-			if (tex != 0) {
-				int tx = (float)tex->width * vertex.texcoord.x;
-				int ty = (float)tex->height * vertex.texcoord.y;
-				if (ty >= 0 && tx >= 0) {
-					texel = tex->texels[ty*tex->width+tx];
-					// texel = Color32(v.texcoord.x, v.texcoord.y, 0, 0);
-				}
-
-				uint32_t texCoordViz =
-					((uint32_t)((float)tx*8)<<0) |
-					((uint32_t)((float)ty*8)<<8);
-			}
-
-			
-			// MixColor32(MixColor32(color, vertexColor), texel)
-			vec4_t c = Color32ToFloat(rstate->color);
-			// vec4_t vc = Color32ToFloat(vertexColor);
-			vec4_t texelf = Color32ToFloat(texel);
-			vec4_t finalColor = min4(mul4(mul4(c, vec4f3(vertex.color, 1)), texelf), vec4f(1));
-			rdr->framebuffer[bufferIndex] = Color32(finalColor.r, finalColor.g, finalColor.b, finalColor.a);
+			R_RasterizeTrianglePixel(x, y, t, prim);
 		}
 	}
 }
@@ -312,7 +329,7 @@ void R_RasterizeTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t color)
 				int asd = 0;
 			}
 
-			vertex_t v = LerpTriVetices(vec2(x, y), v0, v1, v2);
+			vertex_t v = LerpTriVetices(t, v0, v1, v2);
 			float w = 1.0f / v.pos.w;
 
 			if (R_IsEnabled(R_DEPTHBUFFER)) {
@@ -546,7 +563,7 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 				// 	continue;
 				// }
 
-				vertex_t v = LerpTriVetices(vec2(x, l), v0, v1, v2);
+				vertex_t v = LerpTriVetices(t, v0, v1, v2);
 				float w = 1.0f / v.pos.w;
 
 				if (rdr->depthbuffer[bufferIndex] < w) {
@@ -621,7 +638,7 @@ void R_RasterizeScanlineTriangle(vertex_t v0, vertex_t v1, vertex_t v2, color_t 
 					((uint32_t)(t.g*255.0f)<<8) |
 					((uint32_t)(t.b*255.0f)<<16);
 
-				vertex_t v = LerpTriVetices(vec2(x, l), v0, v1, v2);
+				vertex_t v = LerpTriVetices(t, v0, v1, v2);
 				float w = 1.0f / v.pos.w;
 				if (isnan(w)) {
 					int x = 0;
