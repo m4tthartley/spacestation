@@ -8,6 +8,7 @@
 #include <core/time.h>
 #include <core/bmp.h>
 
+#include "assets.h"
 #include "sys_pc.h"
 #include "r_render.h"
 #include "r_util.c"
@@ -1052,6 +1053,13 @@ void R_DrawModel(model_t model, color_t color)
 	}
 }
 
+void R_DrawModelAsset(assetid_t asset)
+{
+	void* data = GetAsset(asset)->data;
+	model_t model = *(model_t*)data;
+	R_DrawModel(model, 0xFFFFFF);
+}
+
 void R_DrawLineModel(model_t model, color_t color)
 {
 	for (int mi=0; mi<model.meshCount; ++mi) {
@@ -1543,6 +1551,13 @@ void RenderWorld()
 
 	// RenderTestWallPanel();
 
+	R_SetScale(vec3f(10));
+	R_Enable(R_LIGHTING);
+	R_SetTranslation(vec3(4.5f, 4.5f, 1.0f));
+	R_SetRotation(vec3(-PI/4, 0, state->gameTime));
+	R_DrawModelAsset(ASSET_TERMINAL);
+	R_SetScale(vec3f(1));
+
 	// R_SetTranslation(vec3(0, -0.5f, -2));
 	// R_SetTranslation(vec3(0.0f, -0.5f, -1.5f - (sinf(x) * 0.5f)));
 	// R_DrawModel(floorModel, 0xFF8888);
@@ -1784,7 +1799,9 @@ void R_RenderFrame()
 			R_RasterizeLine(pos2, pos3, color /*(pos0.x*4) + (250<<8)*/);
 			R_RasterizeLine(pos3, pos0, color /*(pos0.x*4) + (250<<8)*/);
 
-			// R_BlitFont(add2(pos0.xy, vec2f(2)), strformat("%i", cell->primitiveCount));
+			R_BlitFont(add2(pos0.xy, vec2f(2)), strformat("%i", cell->primitiveCount));
+
+			cell->primitiveCount = 0;
 		}
 	}
 #endif

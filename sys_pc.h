@@ -11,6 +11,7 @@
 #include <core/video.h>
 #include "r_render.h"
 #include "level.h"
+#include "assets.h"
 
 
 typedef struct {
@@ -18,10 +19,10 @@ typedef struct {
 	vec3_t playerRotation;
 } game_t;
 
-typedef struct {
-	char name[32];
-	model_t model;
-} asset_t;
+// typedef struct {
+// 	char name[32];
+// 	model_t model;
+// } asset_t;
 
 typedef struct {
 	// bool_t processed;
@@ -68,15 +69,14 @@ typedef struct {
 	room_t* currentRoom;
 
 	// Assets
-	mesh_t cryoMesh;
-	model_t cryoModel;
-	model_t cubeModel;
-	model_t testboxModel;
-	model_t corridorDefaultModel;
+	// mesh_t cryoMesh;
+	// model_t cryoModel;
+	// model_t cubeModel;
+	// model_t testboxModel;
+	// model_t corridorDefaultModel;
 
 	// TODO: Maybe make a macro for making static arrays with counts and include add/remove functions
-	asset_t assets[64];
-	int assetCount;
+	asset_t assets[ASSET_COUNT];
 
 	// Time
 	double sysTime;
@@ -122,7 +122,6 @@ void ResetProfiler(profiler_t* profiler);
 file_data_t* Sys_LoadFile(allocator_t* allocator, char* path);
 texture_t R_LoadTexture(char* path);
 model_t GenerateModelFromQuads(mvertex_t* vertices, int quadCount, char* textureFile);
-asset_t* GetAsset(char* name);
 
 void AddThreadJob(thread_job_t job);
 void StartWorkerThreads();

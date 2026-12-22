@@ -14,6 +14,12 @@ mkdir ./build -p
 
 optim=-O0
 
+echo "Building asset compiler..."
+gcc _asset_compiler.c -g $(coreconfig) -o ./build/assets
+
+echo "Compiling assets..."
+./build/assets
+
 if [ -z $running ]; then
 	echo "Building executable..."
 	gcc sys_pc.c -g $(coreconfig) -lX11 -lGL -lXi -lXfixes -o ./build/game $optim
