@@ -810,6 +810,9 @@ void R_DrawLine(vec3_t in0, vec3_t in1, color_t color)
 	v0.xyz = div3(v0.xyz, vec3f(v0.w));
 	v1.xyz = div3(v1.xyz, vec3f(v1.w));
 
+	v0 = ClipSpaceToFramebufferSpace(v0);
+	v1 = ClipSpaceToFramebufferSpace(v1);
+
 	// vertex_t t0 = poly.vertices[0];
 	// vertex_t t1 = poly.vertices[1];
 	R_RasterizeLine(v0, v1, color);
@@ -1050,6 +1053,13 @@ void R_DrawModel(model_t model, color_t color)
 		} else {
 			R_DrawTriangles(model.meshes[mi].vertices, model.meshes[mi].vertexCount, color);
 		}
+
+#if 1
+		for (int v=0; v<model.meshes[mi].vertexCount; ++v) {
+			mvertex_t vert = model.meshes[mi].vertices[v];
+			R_DrawLine(vert.pos, add3(vert.pos, mul3f(vert.normal, 0.1f)), 0xFF0000);
+		}
+#endif
 	}
 }
 
@@ -1551,11 +1561,33 @@ void RenderWorld()
 
 	// RenderTestWallPanel();
 
-	R_SetScale(vec3f(10));
+	R_SetScale(vec3f(0.5f));
 	R_Enable(R_LIGHTING);
-	R_SetTranslation(vec3(4.5f, 4.5f, 1.0f));
-	R_SetRotation(vec3(-PI/4, 0, state->gameTime));
-	R_DrawModelAsset(ASSET_TERMINAL);
+
+	// R_SetTranslation(vec3(4.5f, 4.5f, 1.0f));
+	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
+	// R_DrawModelAsset(ASSET_BUNNY);
+
+	// R_SetScale(vec3f(8));
+	// R_SetTranslation(vec3(5.5f, 4.5f, 1.0f));
+	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
+	// R_DrawModelAsset(ASSET_TERMINAL);
+
+	// R_SetScale(vec3f(8));
+	// R_SetTranslation(vec3(4.5f, 5.5f, 1.0f));
+	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
+	// R_DrawModelAsset(ASSET_COMPUTER_GLB);
+
+	// R_SetScale(vec3f(0.5f));
+	// R_SetTranslation(vec3(5.5f, 5.5f, 1.0f));
+	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
+	// R_DrawModelAsset(ASSET_TEAPOT);
+
+	R_SetScale(vec3f(0.5));
+	R_SetTranslation(vec3(7.5f, 4.5f, 1.0f));
+	R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
+	R_DrawModelAsset(ASSET_CUBETEST);
+
 	R_SetScale(vec3f(1));
 
 	// R_SetTranslation(vec3(0, -0.5f, -2));

@@ -165,6 +165,10 @@ vertex_t R_ProcessVertex(mvertex_t v, r_state_t* state)
 	v.pos = mul3(v.pos, state->scale);
 	v.pos = add3(v.pos, state->translation);
 
+	v.normal = R_RotateVec3X(v.normal, state->rotation.x);
+	v.normal = R_RotateVec3Y(v.normal, state->rotation.y);
+	v.normal = R_RotateVec3Z(v.normal, state->rotation.z);
+
 	// Lighting
 	if (state->flags & R_LIGHTING) {
 		v.color = mul3(v.color, R_LightVertex(v));

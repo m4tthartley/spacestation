@@ -34,7 +34,10 @@ typedef enum {
 	ASSET_TERMINAL_SCREEN = 29,
 	ASSET_COMPUTER_GLB = 30,
 	ASSET_COMPUTER_TEXTURE_BMP = 31,
-	ASSET_COUNT = 32,
+	ASSET_CUBETEST = 32,
+	ASSET_BUNNY = 33,
+	ASSET_TEAPOT = 34,
+	ASSET_COUNT = 35,
 } assetid_t; 
 
 const char* assetFilenames[] = {
@@ -70,5 +73,8 @@ const char* assetFilenames[] = {
 	"terminal_screen.obj", 
 	"computer.glb", 
 	"computer.bmp", 
+	"cubetest.obj", 
+	"bunny.obj", 
+	"teapot.obj", 
 };
 

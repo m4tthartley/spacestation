@@ -33,6 +33,9 @@ texture_t R_LoadTexture(char* path)
 	state_t* state = GetState();
 
 	file_data_t* file = Sys_LoadFile(&state->assetArena, path);
+	if (!file) {
+		return (texture_t){0};
+	}
 
 	texture_t result;
 	bmp_info_t info = bmp_get_info(file->data);
@@ -254,30 +257,38 @@ void LoadAssets()
 		}
 
 		if (strfind(filename, ".obj")) {
-			file_data_t* file = Sys_LoadFile(&GetState()->assetArena, filename);
-			obj_model_t obj = load_obj(file->data, file->stat.size);
+			// file_data_t* file = Sys_LoadFile(&GetState()->assetArena, filename);
+			// obj_model_t obj = load_obj(file->data, file->stat.size);
+			obj_model_t obj = load_obj(filename);
 
-			mesh_t* meshes = alloc_memory(&state->assetArena, sizeof(mesh_t)*obj.numMeshes);
-			for (int m=0; m<obj.numMeshes; ++m) {
+			mesh_t* meshes = alloc_memory(&state->assetArena, sizeof(mesh_t)*obj.meshCount);
+			for (int m=0; m<obj.meshCount; ++m) {
 				obj_mesh_t* mesh = obj.meshes + m;
 				meshes[m].vertices = alloc_memory(&state->assetArena, sizeof(mvertex_t)*mesh->numIndices);
 				meshes[m].vertexCount = mesh->numIndices;
 				for (int v=0; v<mesh->numIndices; ++v) {
 					obj_index_t index = mesh->indices[v];
 					meshes[m].vertices[v] = (mvertex_t){
-						.pos = mesh->vertices[index.vertexIndex],
-						.normal = mesh->normals[index.normalIndex],
+						.pos = obj.vertices[index.vertexIndex],
+						.normal = obj.normals[index.normalIndex],
 						.color = vec3f(1),
-						.texcoord = mesh->texcoords[index.texcoordIndex],
+						.texcoord = obj.texcoords[index.texcoordIndex],
 					};
 				}
 
 				meshes[m].texture = (texture_t){0};
+				if (mesh->material) {
+					if (strfind(mesh->material->mapKd, ".png")) {
+						// strbreplace(mesh->material->mapKd, ".png", ".bmp", 0);
+						mesh->material->mapKd = strstore(strreplace(mesh->material->mapKd, ".png", ".bmp"));
+					}
+					meshes[m].texture = R_LoadTexture(mesh->material->mapKd);
+				}
 			}
 
 			model_t* model = alloc_memory(&state->assetArena, sizeof(model_t));
 			model->meshes = meshes;
-			model->meshCount = obj.numMeshes;
+			model->meshCount = obj.meshCount;
 			state->assets[i].data = model;
 		}
 	}

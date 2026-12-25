@@ -3,6 +3,7 @@
 //  Copyright 2023 GiantJelly. All rights reserved.
 //
 
+#define CORE_DISABLE_MALLOC_WARNING
 #define CORE_IMPL
 #include <core/core.h>
 #include <core/sys.h>
