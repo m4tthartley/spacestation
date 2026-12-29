@@ -91,6 +91,14 @@ int main()
 			// obj_model_t obj = load_obj(file->data, file->stat.size);
 		}
 
+		if (strcompare(ext, "fbx")) {
+			asset.type = ASSET_TYPE_MODEL;
+			asset.subtype = ASSET_SUBTYPE_FBX;
+			AddAsset(asset);
+
+			print("%s \n", asset.filename);
+		}
+
 		if (strcompare(ext, "bmp")) {
 			asset.type = ASSET_TYPE_TEXTURE;
 			asset.subtype = ASSET_SUBTYPE_BMP;
@@ -122,7 +130,7 @@ int main()
 		}
 
 		for (int a=0; a<numAssets; ++a) {
-			if (a != i) {
+			if (a != i && assets[i].type==assets[a].type) {
 				if (strcompare(asset->name, assets[a].name)) {
 					// Found duplicate
 					// enumName = strstore(strformat("%s_%s", asset->name, asset->ext));

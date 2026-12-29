@@ -6,6 +6,7 @@
 #include <core/bmp.h>
 #include <core/gltf.h>
 #include <core/obj.h>
+#include <core/fbx.h>
 
 #include "core/sys.h"
 #include "sys_pc.h"
@@ -253,6 +254,10 @@ void LoadAssets()
 				model_t* model = alloc_memory(&state->assetArena, sizeof(model_t));
 				*model = ConvertToModel(&gltf);
 				state->assets[i].data = model;
+
+				// for (int m=0; m<gltf.meshCount; ++m) {
+				// 	print("GLTF: %s => %s \n", filename, gltf.meshes[m].textureFile);
+				// }
 			}
 		}
 
@@ -292,6 +297,8 @@ void LoadAssets()
 			state->assets[i].data = model;
 		}
 	}
+
+	// load_fbx("assets/computer.fbx");
 }
 
 asset_t* GetAsset(assetid_t assetid)

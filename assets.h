@@ -18,6 +18,7 @@ typedef enum {
 typedef enum {
 	ASSET_SUBTYPE_GLB,
 	ASSET_SUBTYPE_OBJ,
+	ASSET_SUBTYPE_FBX,
 	ASSET_SUBTYPE_PNG,
 	ASSET_SUBTYPE_BMP,
 } asset_subtype_t;

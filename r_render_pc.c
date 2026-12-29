@@ -714,49 +714,6 @@ void R_Light(vec3_t pos, color_t color, float power)
 	}
 }
 
-vec3_t R_LightVertex(mvertex_t v)
-{
-	// vec3_t sunDir = normalize3(vec3(1, 1, 1));
-	// float sunLight = max(dot3(v.normal, sunDir), 0.0f);
-	// return vec3f(1);
-
-	state_t* state = GetState();
-
-	float ambient = 0.1f;
-	vec3_t light = {0};
-
-	for (int i=0; i<state->lightCount; ++i) {
-		r_light_t caster = state->lights[i];
-		vec3_t posDiff = sub3(caster.pos, v.pos);
-		vec3_t lightDir = normalize3(posDiff);
-		float distance = len3(posDiff);
-		// float angle = max(dot3(v.normal, lightDir), 0.0f);
-		float angle = fabs(dot3(v.normal, lightDir));
-		if (distance < 0.6f) {
-			angle = 1.0f;
-		}
-		// return vec3f(angle);
-		vec3_t lightColor = mul3(Color32ToFloat(caster.color).rgb, vec3f(caster.power));
-		vec3_t diffuse = mul3(lightColor, vec3f(angle));
-
-		float aConstant = 1.0f;
-		float aLinear = 0.35f;
-		float aQuadratic = 0.44f;
-		float attenuation = 1.0f / (aConstant + aLinear*distance + aQuadratic*(distance*distance));
-		diffuse = mul3(diffuse, vec3f(attenuation));
-
-		// vec3_t light = add3(vec3f(ambient), diffuse);
-		light = add3(light, diffuse);
-		// return vec3f(min(light, 1.0f));
-		// return min3(light, vec3f(1));
-	}
-
-	light = add3(vec3f(ambient), light);
-	// return min3(light, vec3f(1));
-	return light;
-	// return vec3f(0.1f);
-}
-
 void R_DrawPoint(vec3_t in, color_t color)
 {
 	vec4_t v = R_ApplyProjection(R_ApplyTransforms(in));
@@ -1054,7 +1011,7 @@ void R_DrawModel(model_t model, color_t color)
 			R_DrawTriangles(model.meshes[mi].vertices, model.meshes[mi].vertexCount, color);
 		}
 
-#if 1
+#if 0
 		for (int v=0; v<model.meshes[mi].vertexCount; ++v) {
 			mvertex_t vert = model.meshes[mi].vertices[v];
 			R_DrawLine(vert.pos, add3(vert.pos, mul3f(vert.normal, 0.1f)), 0xFF0000);
@@ -1358,7 +1315,7 @@ void R_DrawRoom(room_t* room)
 
 			R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
 
-			if (tile.type == TILE_FLOOR) {
+			if (tile.type==TILE_FLOOR || tile.type==TILE_WALL_CONVEX_CORNER) {
 				R_SetRotation(vec3(0, 0, 0));
 				R_DrawModel(floorModel, 0xFFFFFF);
 
@@ -1368,13 +1325,24 @@ void R_DrawRoom(room_t* room)
 			}
 
 			if (tile.type == TILE_WALL) {
+				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
 				R_SetRotation(vec3(0, 0, PI/4 * tile.rotation));
-				R_DrawModel(wallModel, 0xFFFFFF);
+				// R_DrawModel(wallModel, 0xFFFFFF);
+				R_DrawModelAsset(ASSET_WALL);
 			}
 
 			if (tile.type == TILE_WALL_CORNER) {
 				R_SetRotation(vec3(0, 0, PI/4 * tile.rotation));
 				R_DrawModel(cornerModel, 0xFFFFFF);
+			}
+
+			if (tile.type == TILE_WALL_CONVEX_CORNER) {
+				// R_SetRotation(vec3(0, 0, 0));
+				// R_DrawModel(floorModel, 0xFFFFFF);
+				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
+
+				R_SetRotation(vec3(0, 0, PI/4 * tile.rotation));
+				R_DrawModelAsset(ASSET_WALL_CONVEX_CORNER);
 			}
 		}
 	}
@@ -1564,28 +1532,28 @@ void RenderWorld()
 	R_SetScale(vec3f(0.5f));
 	R_Enable(R_LIGHTING);
 
+	R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
+	// R_SetRotation(vec3(/*-PI/4*/0, 0, 0));
+
 	// R_SetTranslation(vec3(4.5f, 4.5f, 1.0f));
 	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
 	// R_DrawModelAsset(ASSET_BUNNY);
 
-	// R_SetScale(vec3f(8));
-	// R_SetTranslation(vec3(5.5f, 4.5f, 1.0f));
-	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
-	// R_DrawModelAsset(ASSET_TERMINAL);
+	R_SetScale(vec3f(8));
+	R_SetTranslation(vec3(5.5f, 4.5f, 1.0f));
+	R_DrawModelAsset(ASSET_COMPUTER);
 
 	// R_SetScale(vec3f(8));
 	// R_SetTranslation(vec3(4.5f, 5.5f, 1.0f));
-	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
 	// R_DrawModelAsset(ASSET_COMPUTER_GLB);
 
 	// R_SetScale(vec3f(0.5f));
 	// R_SetTranslation(vec3(5.5f, 5.5f, 1.0f));
 	// R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
-	// R_DrawModelAsset(ASSET_TEAPOT);
+	// R_DrawModelAsset(ASSET_TEAPOT_OBJ);
 
 	R_SetScale(vec3f(0.5));
 	R_SetTranslation(vec3(7.5f, 4.5f, 1.0f));
-	R_SetRotation(vec3(/*-PI/4*/0, 0, state->gameTime));
 	R_DrawModelAsset(ASSET_CUBETEST);
 
 	R_SetScale(vec3f(1));

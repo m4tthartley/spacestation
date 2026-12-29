@@ -154,6 +154,49 @@ r_tile_result R_TileSortTriangle(vertex_t* v, r_cell_t* tile)
 	return R_TILE_OVERLAP;
 }
 
+vec3_t R_LightVertex(mvertex_t v)
+{
+	// vec3_t sunDir = normalize3(vec3(1, 1, 1));
+	// float sunLight = max(dot3(v.normal, sunDir), 0.0f);
+	// return vec3f(1);
+
+	state_t* state = GetState();
+
+	float ambient = 0.1f;
+	vec3_t light = {0};
+
+	for (int i=0; i<state->lightCount; ++i) {
+		r_light_t caster = state->lights[i];
+		vec3_t posDiff = sub3(caster.pos, v.pos);
+		vec3_t lightDir = normalize3(posDiff);
+		float distance = len3(posDiff);
+		// float angle = max(dot3(v.normal, lightDir), 0.0f);
+		float angle = max(dot3(v.normal, lightDir), 0);
+		if (distance < 0.6f) {
+			angle = 1.0f;
+		}
+		// return vec3f(angle);
+		vec3_t lightColor = mul3(Color32ToFloat(caster.color).rgb, vec3f(caster.power));
+		vec3_t diffuse = mul3(lightColor, vec3f(angle));
+
+		float aConstant = 1.0f;
+		float aLinear = 0.35f;
+		float aQuadratic = 0.44f;
+		float attenuation = 1.0f / (aConstant + aLinear*distance + aQuadratic*(distance*distance));
+		diffuse = mul3(diffuse, vec3f(attenuation));
+
+		// vec3_t light = add3(vec3f(ambient), diffuse);
+		light = add3(light, diffuse);
+		// return vec3f(min(light, 1.0f));
+		// return min3(light, vec3f(1));
+	}
+
+	light = add3(vec3f(ambient), light);
+	// return min3(light, vec3f(1));
+	return light;
+	// return vec3f(0.1f);
+}
+
 vertex_t R_ProcessVertex(mvertex_t v, r_state_t* state)
 {
 	renderer_t* rdr = GetRenderer();
@@ -168,6 +211,12 @@ vertex_t R_ProcessVertex(mvertex_t v, r_state_t* state)
 	v.normal = R_RotateVec3X(v.normal, state->rotation.x);
 	v.normal = R_RotateVec3Y(v.normal, state->rotation.y);
 	v.normal = R_RotateVec3Z(v.normal, state->rotation.z);
+
+	// DEBUG normal visual
+#if 0
+	R_ResetTransform();
+	R_DrawLine(v.pos, add3(v.pos, mul3f(v.normal, 0.05f)), 0xFF0000);
+#endif
 
 	// Lighting
 	if (state->flags & R_LIGHTING) {
@@ -374,7 +423,7 @@ void R_VertexPipeline()
 											.tileRasterType = tileResult,
 										};
 									} else {
-										print_err("failed to add primitive to cell \n");
+										// print_err("failed to add primitive to cell \n");
 									}
 								}
 							}
