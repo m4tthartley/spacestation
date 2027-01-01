@@ -32,23 +32,6 @@
 // // bool_t __rLightingEnabled = FALSE;
 
 
-renderer_t* GetRenderer()
-{
-	// renderer.framebuffer = framebuffer;
-	// renderer.depthbuffer = depthbuffer;
-	// renderer.translation = __rTranslation;
-	// renderer.rotation = __rRotation;
-	// renderer.scale = __rScale;
-	// renderer.texture = __rActiveTexture;
-	// // renderer.projectionType = __rProjectionType;
-	// renderer.perspectiveFactors = __rPerspectiveFactors;
-	// // renderer.scanlineRasterization = __rScanlineRasterization;
-	// renderer.camera = __rCamera;
-	// // renderer.lightingEnabled = __rLightingEnabled;
-
-	return &GetState()->renderer;
-}
-
 vidrect_t R_Resolution()
 {
 	return GetRenderer()->displayResolution;
@@ -775,19 +758,33 @@ void R_DrawLine(vec3_t in0, vec3_t in1, color_t color)
 	R_RasterizeLine(v0, v1, color);
 }
 
-void R_DrawLineQuad(vec3_t pos, vec3_t size)
+void R_DrawLineQuad(vec3_t p0, vec3_t p1, vec3_t p2, vec3_t p3)
 {
 	renderer_t* rdr = GetRenderer();
 
-	vec3_t p0 = pos;
-	vec3_t p1 = vec3(pos.x+size.x, pos.y, 0);
-	vec3_t p2 = vec3(pos.x+size.x, pos.y+size.y, 0);
-	vec3_t p3 = vec3(pos.x, pos.y+size.y, 0);
+	// vec3_t p0 = pos;
+	// vec3_t p1 = vec3(pos.x+size.x, pos.y, pos.z);
+	// vec3_t p2 = vec3(pos.x+size.x, pos.y+size.y, pos.z);
+	// vec3_t p3 = vec3(pos.x, pos.y+size.y, pos.z);
 	R_DrawLine(p0, p1, rdr->state.color);
 	R_DrawLine(p1, p2, rdr->state.color);
 	R_DrawLine(p2, p3, rdr->state.color);
 	R_DrawLine(p3, p0, rdr->state.color);
 }
+
+// void R_DrawFlatLineQuad(vec3_t p0, vec3_t p0, vec3_t size)
+// {
+// 	renderer_t* rdr = GetRenderer();
+
+// 	vec3_t p0 = pos;
+// 	vec3_t p1 = vec3(pos.x+size.x, pos.y, pos.z);
+// 	vec3_t p2 = vec3(pos.x+size.x, pos.y+size.y, pos.z);
+// 	vec3_t p3 = vec3(pos.x, pos.y+size.y, pos.z);
+// 	R_DrawLine(p0, p1, rdr->state.color);
+// 	R_DrawLine(p1, p2, rdr->state.color);
+// 	R_DrawLine(p2, p3, rdr->state.color);
+// 	R_DrawLine(p3, p0, rdr->state.color);
+// }
 
 void R_DrawTriangle(mvertex_t in0, mvertex_t in1, mvertex_t in2, color_t color)
 {
@@ -1280,7 +1277,7 @@ void R_DrawRoom(room_t* room)
 	for (int y=0; y<room->size.y; ++y) {
 		for (int x=0; x<room->size.x; ++x) {
 			tile_t tile = room->tiles[y*room->size.x + x];
-			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
+			vec3_t tilePos = vec3(room->pos.x + x, room->pos.y + y, 0);
 
 			if (tile.flags & TILE_WALL_LIGHT) {
 				// R_SetRotation(vec3(-1.0f, 0, tile.rotation));
@@ -1304,14 +1301,17 @@ void R_DrawRoom(room_t* room)
 			}
 		}
 	}
-	R_Enable(R_LIGHTING);
+
+	// if (GetSys()->mode == MODE_GAME) {
+		R_Enable(R_LIGHTING);
+	// }
 
 	// R_ResetTransform();
 
 	for (int y=0; y<room->size.y; ++y) {
 		for (int x=0; x<room->size.x; ++x) {
 			tile_t tile = room->tiles[y*room->size.x + x];
-			vec3_t tilePos = vec3(room->worldOffset.x + x, room->worldOffset.y + y, 0);
+			vec3_t tilePos = vec3(room->pos.x + x, room->pos.y + y, 0);
 
 			R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
 
@@ -1328,7 +1328,7 @@ void R_DrawRoom(room_t* room)
 				R_SetTranslation(add3(tilePos, vec3(0.5f, 0.5f, 0)));
 				R_SetRotation(vec3(0, 0, PI/4 * tile.rotation));
 				// R_DrawModel(wallModel, 0xFFFFFF);
-				R_DrawModelAsset(ASSET_WALL);
+				R_DrawModelAsset(ASSET_WALL_WITH_BEAM);
 			}
 
 			if (tile.type == TILE_WALL_CORNER) {
@@ -1352,7 +1352,8 @@ void R_DrawRoomPortals(room_t* room)
 {
 	for (int i=0; i<room->portalCount; ++i) {
 		portal_t* portal = room->portals + i;
-		R_DrawRoom(portal->room);
+		room_t* portalRoom = &GetState()->level->rooms[portal->room];
+		R_DrawRoom(portalRoom);
 	}
 }
 
@@ -1493,9 +1494,9 @@ void RenderWorld()
 {
 	state_t* state = GetState();
 	game_t* game = &state->game;
+	sys_t* sys = GetSys();
 	float time = state->gameTime;
 
-	R_SetCamera(vec3(game->playerPos.x, game->playerPos.y, game->playerPos.z + 1.5f), vec3(game->playerRotation.x, game->playerRotation.y, game->playerRotation.z));
 	// print("%f, %f, %f \n", game->playerRotation.x, game->playerRotation.y, game->playerRotation.z);
 	// R_SetCamera(vec3(32, 2 + sinf(state->gameTime)*1, 1.5f), vec3(0.0f, 0.2f, 0));
 
@@ -1682,27 +1683,34 @@ void RenderWorld()
 	level_t* level = state->level;
 	for (int i=0; i<level->roomCount; ++i) {
 		room_t* room = level->rooms + i;
-		if (PointBoxIntersection2(game->playerPos.xy, point_to_vec2(room->worldOffset), point_to_vec2(room->size))) {
+		if (PointBoxIntersection2(game->playerPos.xy, point_to_vec2(room->pos), point_to_vec2(room->size))) {
 			state->currentRoom = room;
 		}
 	}
 
 	// Assume the first room is the right one FOR NOW
-	assert(state->level->roomCount);
-	room_t* room = state->currentRoom;
-	if (!room && state->level->roomCount) {
-		room = state->level->rooms;
-	}
+	if (sys->mode == MODE_GAME) {
+		assert(state->level->roomCount);
+		room_t* room = state->currentRoom;
+		if (!room && state->level->roomCount) {
+			room = state->level->rooms;
+		}
 
-	if (room) {
-		R_DrawRoom(room);
-		R_DrawRoomPortals(room);
+		if (room) {
+			R_DrawRoom(room);
+			R_DrawRoomPortals(room);
 
-		// R_ResetTransform();
-		// R_Disable(R_DEPTHBUFFER);
-		// vec3_t pos = vec3f2(point_to_vec2(room->worldOffset), 0);
-		// vec3_t size = vec3f2(point_to_vec2(room->size), 0);
-		// R_DrawLineQuad(pos, size);
+			// R_ResetTransform();
+			// R_Disable(R_DEPTHBUFFER);
+			// vec3_t pos = vec3f2(point_to_vec2(room->worldOffset), 0);
+			// vec3_t size = vec3f2(point_to_vec2(room->size), 0);
+			// R_DrawLineQuad(pos, size);
+		}
+	} else {
+		for (int i=0; i<level->roomCount; ++i) {
+			room_t* room = level->rooms + i;
+			R_DrawRoom(room);
+		}
 	}
 
 	// Lights debug
@@ -1741,9 +1749,36 @@ void R_StartFrame()
 	R_Color(0xFFFFFF);
 }
 
-void R_RenderFrame()
+// void R_RenderMenu()
+// {
+
+// }
+
+// void R_RenderGame()
+// {
+	
+// }
+
+// void R_RenderEditor()
+// {
+	
+// }
+
+void R_RenderMenuFrame()
+{
+	renderer_t* rdr = GetRenderer();
+
+	R_StartFrame();
+
+	R_BlitFont(vec2(10, rdr->displayResolution.h - 16), strformat("Menu"));
+	R_BlitFont(vec2(10, rdr->displayResolution.h - 32), strformat("Press (enter) to play"));
+}
+
+void R_RenderGameFrame()
 {
 	state_t* state = GetState();
+	sys_t* sys = GetSys();
+	game_t* game = &state->game;
 	
 	BeginProfiler(&state->clearFrameProfiler);
 	R_StartFrame();
@@ -1751,14 +1786,29 @@ void R_RenderFrame()
 
 	R_Disable(R_LIGHTING);
 
-	R_SetCamera(vec3(0, 0, 0), vec3(0, 0, 0));
+	// R_SetCamera(vec3(0, 0, 0), vec3(0, 0, 0));
 	// RenderTestScene();
 	// Render3DTestScene();
 	// Render3DModelTestScene();
 	// SimpleModelTest();
+
+	R_SetCamera(vec3(game->playerPos.x, game->playerPos.y, game->playerPos.z + 1.5f), vec3(game->playerRotation.x, game->playerRotation.y, game->playerRotation.z));
+
 	BeginProfiler(&state->drawProfiler);
 	RenderWorld();
 	EndProfiler(&state->drawProfiler);
+
+	// switch (sys->mode) {
+	// 	case MODE_MENU:
+	// 		R_RenderMenu();
+	// 		break;
+	// 	case MODE_GAME:
+	// 		R_RenderGame();
+	// 		break;
+	// 	case MODE_EDITOR:
+	// 		R_RenderEditor();
+	// 		break;
+	// }
 
 	BeginProfiler(&state->vertexProfiler);
 	R_VertexPipeline();
@@ -1814,4 +1864,75 @@ void R_RenderFrame()
 	// R_BlitFont(vec2(10, renderer.resolution.h - 16), "This is a game about being on a spaceship");
 
 	// R_BlitFont(vec2(10, rdr->resolution.h - 16), strformat("cell size %i", sizeof(r_cell_t)));
+}
+
+void R_RenderEditorFrame()
+{
+	state_t* state = GetState();
+	renderer_t* rdr = GetRenderer();
+	editor_t* editor = GetEditor();
+
+	R_StartFrame();
+
+	R_SetCamera(
+		vec3(editor->pos.x, editor->pos.y, editor->pos.z + 1.5f),
+		// vec3f(0),
+		vec3(editor->rotation.x, editor->rotation.y, editor->rotation.z)
+		// vec3f(0)
+	);
+
+	R_PerspectiveProjectionSetup();
+	R_Enable(R_DEPTHBUFFER);
+	R_ResetTransform();
+
+	// Grid
+#if 0
+	int radius = 16;
+	point_t gridStart = {editor->pos.x - radius, editor->pos.y - radius};
+	point_t gridEnd = {gridStart.x + radius*2, gridStart.y + radius*2};
+	for (int y=gridStart.y; y<gridEnd.y; ++y) {
+		for (int x=gridStart.x; x<gridEnd.x; ++x) {
+			R_SetTranslation(vec3(x, y, 0));
+			R_DrawLineQuad(vec3(0, 0, 0.1f), vec3f(1));
+		}
+	}
+#endif
+
+	R_ResetTransform();
+	
+	vec3_t mousePos = vec3f2(editor->mouseGroundPos, 0);
+	R_DrawLine(mousePos, add3(mousePos, vec3(0,+0.2f, 0.1f)), 0x0000FF);
+	R_DrawLine(mousePos, add3(mousePos, vec3(0,-0.2f, 0.1f)), 0x0000FF);
+	R_DrawLine(mousePos, add3(mousePos, vec3(+0.2f,0, 0.1f)), 0x0000FF);
+	R_DrawLine(mousePos, add3(mousePos, vec3(-0.2f,0, 0.1f)), 0x0000FF);
+
+	mousePos.xy = floor2(mousePos.xy);
+	mousePos.z = 0.1f;
+
+	if (editor->activeDrag) {
+		R_Color(0xFF0000);
+		if (editor->mouseButton == MOUSE_RIGHT) {
+			R_Color(0xFF);
+		}
+
+		// int xDir = editor->hotTile.x > editor->activeTile.x-1;
+		// int yDir = editor->hotTile.y > editor->activeTile.y-1;
+		
+		vec3_t p =  {editor->dragMin.x, editor->dragMin.y, 0.1f};
+		vec3_t p1 = {editor->dragMax.x, editor->dragMin.y, 0.1f};
+		vec3_t p2 = {editor->dragMax.x, editor->dragMax.y, 0.1f};
+		vec3_t p3 = {editor->dragMin.x, editor->dragMax.y, 0.1f};
+		R_DrawLineQuad(p, p1, p2, p3);
+
+		R_BlitFont(vec2(4, 4), strformat("%i, %i", editor->dragMax.x-editor->dragMin.x, editor->dragMax.y-editor->dragMin.y));
+	} else {
+		R_DrawLineQuad(mousePos, add3(mousePos, vec3(1,0,0)), add3(mousePos, vec3(1,1,0)), add3(mousePos, vec3(0,1,0)));
+	}
+
+	RenderWorld();
+	R_VertexPipeline();
+	R_RasterPipeline();
+
+	R_BlitFont(vec2(10, rdr->displayResolution.h - 16), strformat("Editor"));
+	R_BlitFont(vec2(10, rdr->displayResolution.h - 24), strformat("%i,%i -> %i,%i", editor->hotTile.x, editor->hotTile.y, editor->activeTile.x, editor->activeTile.y));
 }

@@ -264,6 +264,14 @@ void R_VertexPipeline()
 		switch (drawcall->type) {
 			case R_TRIANGLES:
 				for (int i=0; i<drawcall->vertexCount; i+=3) {
+					// if (vertices[0].normal.y < 0.0f) {
+					// 	continue;
+					// }
+					// float area = TriangleArea(vertices[i+0].pos.xy, vertices[i+1].pos.xy, vertices[i+2].pos.xy);
+					// if (area < 0.0f) {
+					// 	continue;
+					// }
+
 					// Screen clipping
 					// TODO: We probably don't need this anymore once we are doing
 					// 		cell rasterizing, but when we don't need to do this for
@@ -281,7 +289,7 @@ void R_VertexPipeline()
 					poly = R_ClipPolygonWithPlane(poly, PLANE_Z0);
 					poly = R_ClipPolygonWithPlane(poly, PLANE_Z1);
 
-					// Rasterize loop
+					// Triangle binning
 					for (int vi=0; vi<(poly.count-2); ++vi) {
 						vertex_t v0 = poly.vertices[0];
 						vertex_t v1 = poly.vertices[vi+1];
@@ -311,7 +319,8 @@ void R_VertexPipeline()
 						// Fix for backface rendering
 						float area = TriangleArea(v0.pos.xy, v1.pos.xy, v2.pos.xy);
 						if (area < 0.0f) {
-							SWAP(v1, v2);
+							// SWAP(v1, v2);
+							continue;
 						}
 
 						// For now have to store clipped triangle verts separate

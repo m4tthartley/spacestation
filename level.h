@@ -35,7 +35,7 @@ typedef struct {
 typedef struct room_t room_t;
 
 typedef struct {
-	room_t* room;
+	int room;
 	// int2_t startOffset;
 	// int2_t endOffset;
 	int2_t pos;
@@ -43,11 +43,13 @@ typedef struct {
 } portal_t;
 
 struct room_t {
+	// In memory this will be a pointer
+	// in file it will be a 64bit offset of the data from the start of the file
 	tile_t* tiles;
 	int2_t size;
 	portal_t portals[8];
 	int portalCount;
-	int2_t worldOffset;
+	int2_t pos;
 };
 
 typedef struct {
@@ -55,6 +57,15 @@ typedef struct {
 	int roomCount;
 	point_t spawn;
 } level_t;
+
+
+int AddRoom(level_t* level, int x, int y, int width, int depth);
+void AddPortal(level_t* level, int ri0, int ri1, int2_t pos);
+void AddWallLight(level_t* level, int roomIndex, int x, int y);
+void ConnectRooms(level_t* level, int ri0, int ri1, int xPortal, int yPortal);
+tile_t* GetRoomTile(level_t* level, int roomIndex, point_t pos);
+void AddTile(level_t* level, int roomIndex, point_t pos, tile_type_t type, int8_t rotation);
+void AddTileBlock(level_t* level, int roomIndex, point_t pos, point_t size, tile_type_t type, int8_t rotation);
 
 
 #endif

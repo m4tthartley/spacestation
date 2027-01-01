@@ -19,6 +19,19 @@ typedef struct {
 	vec3_t playerRotation;
 } game_t;
 
+typedef struct {
+	vec3_t pos;
+	vec3_t rotation;
+
+	vec2_t mouseGroundPos;
+	point_t hotTile;
+	point_t activeTile;
+	int mouseButton;
+	bool_t activeDrag;
+	point_t dragMin;
+	point_t dragMax;
+} editor_t;
+
 // typedef struct {
 // 	char name[32];
 // 	model_t model;
@@ -46,8 +59,19 @@ typedef struct {
 } thread_job_t;
 
 typedef struct {
+	enum {
+		MODE_MENU,
+		MODE_GAME,
+		MODE_EDITOR,
+	} mode;
+} sys_t;
+
+typedef struct {
 	// System
+	sys_t sys;
+
 	window_t window;
+	vidrect_t viewport;
 	bool_t reloaded;
 	file_t logFile;
 
@@ -91,6 +115,7 @@ typedef struct {
 	// float frameTime;
 	// float avgFrameTime;
 
+	editor_t editor;
 	game_t game;
 
 	bool_t benchmarkMovement;
@@ -114,6 +139,10 @@ typedef struct {
 
 
 state_t* GetState();
+renderer_t* GetRenderer();
+sys_t* GetSys();
+game_t* GetGame();
+editor_t* GetEditor();
 
 void BeginProfiler(profiler_t* profiler);
 void EndProfiler(profiler_t* profiler);

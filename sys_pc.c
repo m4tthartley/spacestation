@@ -19,6 +19,7 @@
 #include "r_render_pc.c"
 #include "level.c"
 #include "assets.c"
+#include "editor.c"
 
 
 state_t* __state;
@@ -26,6 +27,26 @@ state_t* __state;
 state_t* GetState()
 {
 	return __state;
+}
+
+renderer_t* GetRenderer()
+{
+	return &GetState()->renderer;
+}
+
+sys_t* GetSys()
+{
+	return &__state->sys;
+}
+
+game_t* GetGame()
+{
+	return &__state->game;
+}
+
+editor_t* GetEditor()
+{
+	return &__state->editor;
 }
 
 uint64_t GetCycles()
@@ -368,59 +389,34 @@ void Init()
 	CreateWorkerThreads();
 }
 
-void Update()
+void UpdateMenu()
 {
 	state_t* state = GetState();
+	window_t* vid = &state->window;
+	sys_t* sys = GetSys();
 
-	logFileDescriptor = state->logFile;
-	// framebuffer = state->framebuffer;
-	// depthbuffer = state->depthbuffer;
+	R_RenderMenuFrame();
+
+	if (vid_key_released(vid, KEY_RETURN)) {
+		sys->mode = MODE_GAME;
+	}
+}
+
+void UpdateGame()
+{
+	state_t* state = GetState();
 	window_t* vid = &state->window;
 	game_t* game = &state->game;
-	renderer_t* rdr = GetRenderer();
+	sys_t* sys = GetSys();
 
-	vid_poll_events(vid);
-
-	if (vid->quit) {
-		vid_close_window(vid);
-		exit(0);
-	}
-
-	state->sysTime = time_get_ms();
-	double diff = state->sysTime-state->sysTimePrev;
-	state->deltaTime = clamp(diff / 1000.0f, 0, 0.5f);
-	state->sysTimePrev = state->sysTime;
-	state->gameTime += state->deltaTime * 1.0f;
-
-	if (state->sampleFrame) {
-		state->sampleFrame = FALSE;
-		state->timer -= 1000.0f;
-	}
-	state->timer += diff;
-	if (state->timer > 1000.0f) {
-		state->sampleFrame = TRUE;
-	}
-
-	++state->fpsCounter;
-	if ((state->sysTime - state->lastFpsSample) >= 1000.0f) {
-		state->lastFpsSample = state->sysTime;
-		state->fps = state->fpsCounter;
-		state->fpsCounter = 0;
-	}
-
-	if (state->reloaded) {
-		state->reloaded = FALSE;
-		state->level = GenerateLevel();
-		state->currentRoom = NULL;
-	}
-	if (vid_key_down(vid, KEY_CONTROL) && vid_key_released(vid, KEY_R)) {
-		// LoadLevel();
-		state->level = GenerateLevel();
-		// state->game.playerPos.xy = add2(point_to_vec2(state->level->spawn), vec2f(0.5f));
-	}
-
+	// INPUT UPDATES
 	if (vid_key_released(vid, KEY_F9)) {
 		state->benchmarkMovement = !state->benchmarkMovement;
+	}
+
+	if (vid_key_released(vid, KEY_F1)) {
+		sys->mode = MODE_EDITOR;
+		vid_release_pointer(&state->window);
 	}
 
 	if (!state->benchmarkMovement) {
@@ -468,6 +464,90 @@ void Update()
 		state->game.playerRotation.z = state->gameTime / 2.0f;
 	}
 
+	// RENDER
+	BeginProfiler(&state->renderProfiler);
+	
+	R_RenderGameFrame();
+
+	EndProfiler(&state->renderProfiler);
+}
+
+void UpdateEditor()
+{
+	window_t* vid = &GetState()->window;
+	sys_t* sys = GetSys();
+
+	if (vid_key_released(vid, KEY_F1)) {
+		sys->mode = MODE_GAME;
+	}
+
+	Edit_Update();
+
+	R_RenderEditorFrame();
+}
+
+void Update()
+{
+	state_t* state = GetState();
+	sys_t* sys = GetSys();
+
+	logFileDescriptor = state->logFile;
+	// framebuffer = state->framebuffer;
+	// depthbuffer = state->depthbuffer;
+	window_t* vid = &state->window;
+	// game_t* game = &state->game;
+	renderer_t* rdr = GetRenderer();
+
+	vid_poll_events(vid);
+
+	if (vid->quit) {
+		vid_close_window(vid);
+		exit(0);
+	}
+
+	state->sysTime = time_get_ms();
+	double diff = state->sysTime-state->sysTimePrev;
+	state->deltaTime = clamp(diff / 1000.0f, 0, 0.5f);
+	state->sysTimePrev = state->sysTime;
+	state->gameTime += state->deltaTime * 1.0f;
+
+	if (state->sampleFrame) {
+		state->sampleFrame = FALSE;
+		state->timer -= 1000.0f;
+	}
+	state->timer += diff;
+	if (state->timer > 1000.0f) {
+		state->sampleFrame = TRUE;
+	}
+
+	++state->fpsCounter;
+	if ((state->sysTime - state->lastFpsSample) >= 1000.0f) {
+		state->lastFpsSample = state->sysTime;
+		state->fps = state->fpsCounter;
+		state->fpsCounter = 0;
+	}
+
+	if (state->reloaded) {
+		state->reloaded = FALSE;
+		state->level = GenerateLevel();
+		state->currentRoom = NULL;
+	}
+	// if (vid_key_down(vid, KEY_CONTROL) && vid_key_released(vid, KEY_R)) {
+	// 	state->level = GenerateLevel();
+	// }
+
+	switch (sys->mode) {
+		case MODE_MENU:
+			UpdateMenu();
+			break;
+		case MODE_GAME:
+			UpdateGame();
+			break;
+		case MODE_EDITOR:
+			UpdateEditor();
+			break;
+	}
+
 	// state->game.playerRotation.y += state->deltaTime;
 
 	// if (state->game.playerRotation.y > PIHALF) {
@@ -476,12 +556,6 @@ void Update()
 	// state->game.playerRotation.z += state->deltaTime;
 
 	// print("player %f, %f, %f \n", game->playerPos.x, game->playerPos.y, game->playerPos.z);
-
-	BeginProfiler(&state->renderProfiler);
-	
-	R_RenderFrame();
-
-	EndProfiler(&state->renderProfiler);
 
 	if (vid_key_released(vid, KEY_F8)) {
 		state->enabledProfiling = !state->enabledProfiling;
@@ -577,6 +651,8 @@ void Update()
 	int xMargin = (drawableWidth - scaledRes.w) / 2;
 	int yMargin = (drawableHeight - scaledRes.h) / 2;
 	glViewport(xMargin, yMargin, scaledRes.w,  scaledRes.h);
+
+	state->viewport = (vidrect_t){ xMargin, yMargin, scaledRes.w, scaledRes.h };
 
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();

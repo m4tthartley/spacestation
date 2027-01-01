@@ -228,7 +228,7 @@ typedef struct {
 	bool_t deferredRendering;
 	bool_t scanlineRasterization;
 
-	r_drawcall_t drawcalls[1024];
+	r_drawcall_t drawcalls[1024*2];
 	int drawcallCount;
 } renderer_t;
 
@@ -246,7 +246,6 @@ extern inline vertex_t MVertexToVertex(mvertex_t v)
 }
 
 
-renderer_t* GetRenderer();
 vidrect_t R_Resolution();
 int R_BufferIndex(int x, int y);
 bool_t R_IsEnabled(r_option_flag_t option);
